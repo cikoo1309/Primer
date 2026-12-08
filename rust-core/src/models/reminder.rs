@@ -1,4 +1,5 @@
 use crate::errors::DomainError;
+pub use crate::models::time::LocalDate;
 
 /// Waktu lokal (jam:menit) tanpa tanggal/timezone. Dipakai agar evaluasi murni & deterministik.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -36,6 +37,13 @@ pub enum NotificationProfile {
     Gentle,
     Noticeable,
     Persistent,
+}
+
+/// Jenis trigger reminder yang dievaluasi.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TriggerKind {
+    Initial,
+    FollowUp,
 }
 
 /// Kebijakan reminder yang dikonfigurasi user.
@@ -139,8 +147,17 @@ pub enum ReminderDecision {
     DenyOutsideWakeWindow,
     DenyRoutineCompleted,
     DenyAlreadySentInitial,
+    DenyDuplicateTrigger,
+    DenyNoInitialSent,
     DenyFollowUpLimitReached,
     DenyFollowUpTooSoon,
+    DenyMissingLastReminderTime,
     DenySnoozed,
     DenyNotPersistentProfile,
+}
+
+impl ReminderDecision {
+    pub fn is_allowed(self) -> bool {
+        matches!(self, Self::AllowInitial | Self::AllowFollowUp)
+    }
 }

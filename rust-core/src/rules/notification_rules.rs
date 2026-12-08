@@ -1,5 +1,5 @@
 use crate::models::reminder::{
-    LocalTime, NotificationProfile, ReminderContext, ReminderDecision, ReminderPolicy,
+    LocalTime, NotificationProfile, ReminderContext, ReminderDecision, ReminderPolicy, TriggerKind,
 };
 
 /// Cek apakah `time` berada di dalam wake window.
@@ -23,6 +23,9 @@ pub fn evaluate_initial(policy: &ReminderPolicy, ctx: &ReminderContext) -> Remin
     if ctx.initial_sent_today {
         return ReminderDecision::DenyAlreadySentInitial;
     }
+    if ctx.snooze_active {
+        return ReminderDecision::DenySnoozed;
+    }
     if !is_within_wake_window(
         ctx.now,
         policy.wake_window_start(),
@@ -31,6 +34,39 @@ pub fn evaluate_initial(policy: &ReminderPolicy, ctx: &ReminderContext) -> Remin
         return ReminderDecision::DenyOutsideWakeWindow;
     }
     ReminderDecision::AllowInitial
+}
+
+/// Evaluasi initial dengan sinyal deduplikasi dari caller (mis. idempotency key sudah pernah diproses).
+/// Ini menjaga aturan "jangan spam" tetap murni/deterministik di Rust.
+pub fn evaluate_initial_deduped(
+    trigger_already_emitted: bool,
+    policy: &ReminderPolicy,
+    ctx: &ReminderContext,
+) -> ReminderDecision {
+    if trigger_already_emitted {
+        return ReminderDecision::DenyDuplicateTrigger;
+    }
+    if ctx.initial_sent_today {
+        return ReminderDecision::DenyAlreadySentInitial;
+    }
+    evaluate_initial(policy, ctx)
+}
+
+/// Titik masuk evaluasi terpadu: memilih rule berdasarkan jenis trigger.
+/// `trigger_already_emitted` dipakai untuk deduplikasi (mis. idempotency key sudah ada).
+pub fn evaluate_trigger(
+    kind: TriggerKind,
+    trigger_already_emitted: bool,
+    policy: &ReminderPolicy,
+    ctx: &ReminderContext,
+) -> ReminderDecision {
+    if trigger_already_emitted {
+        return ReminderDecision::DenyDuplicateTrigger;
+    }
+    match kind {
+        TriggerKind::Initial => evaluate_initial_deduped(false, policy, ctx),
+        TriggerKind::FollowUp => evaluate_follow_up(policy, ctx),
+    }
 }
 
 /// Evaluasi apakah follow-up boleh dikirim.
@@ -45,6 +81,9 @@ pub fn evaluate_follow_up(policy: &ReminderPolicy, ctx: &ReminderContext) -> Rem
     if !matches!(policy.profile(), NotificationProfile::Persistent) {
         return ReminderDecision::DenyNotPersistentProfile;
     }
+    if !ctx.initial_sent_today {
+        return ReminderDecision::DenyNoInitialSent;
+    }
     if ctx.snooze_active {
         return ReminderDecision::DenySnoozed;
     }
@@ -58,10 +97,11 @@ pub fn evaluate_follow_up(policy: &ReminderPolicy, ctx: &ReminderContext) -> Rem
     ) {
         return ReminderDecision::DenyOutsideWakeWindow;
     }
-    if let Some(minutes) = ctx.minutes_since_last_reminder
-        && minutes < policy.follow_up_interval_minutes()
-    {
-        return ReminderDecision::DenyFollowUpTooSoon;
+    match ctx.minutes_since_last_reminder {
+        Some(minutes) if minutes < policy.follow_up_interval_minutes() => {
+            ReminderDecision::DenyFollowUpTooSoon
+        }
+        Some(_) => ReminderDecision::AllowFollowUp,
+        None => ReminderDecision::DenyMissingLastReminderTime,
     }
-    ReminderDecision::AllowFollowUp
 }

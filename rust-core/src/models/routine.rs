@@ -12,21 +12,36 @@ pub enum RoutineStatus {
     Completed,
 }
 
+/// Ringkasan progres routine untuk kebutuhan UI/logika lanjutan.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ProgressSummary {
+    pub total_active: u32,
+    pub completed_active: u32,
+    pub percent: f64,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Routine {
+    id: String,
     name: String,
     activities: Vec<Activity>,
 }
 
 impl Routine {
-    /// Membuat routine baru. Memvalidasi nama, isi, dan aturan dasar.
-    pub fn new(name: impl Into<String>, activities: Vec<Activity>) -> Result<Self, DomainError> {
+    /// Membuat routine baru. Memvalidasi id, nama, dan aturan dasar.
+    /// Routine boleh kosong (belum ada langkah), statusnya NotStarted dengan progres 0.
+    pub fn new(
+        id: impl Into<String>,
+        name: impl Into<String>,
+        activities: Vec<Activity>,
+    ) -> Result<Self, DomainError> {
+        let id = id.into();
         let name = name.into();
+        if id.trim().is_empty() {
+            return Err(DomainError::EmptyRoutineId);
+        }
         if name.trim().is_empty() {
             return Err(DomainError::EmptyRoutineName);
-        }
-        if activities.is_empty() {
-            return Err(DomainError::EmptyActivities);
         }
 
         // Validasi: id unik dan hanya boleh ada 1 first action.
@@ -44,7 +59,15 @@ impl Routine {
             return Err(DomainError::MultipleFirstActions);
         }
 
-        Ok(Self { name, activities })
+        Ok(Self {
+            id,
+            name,
+            activities,
+        })
+    }
+
+    pub fn id(&self) -> &str {
+        &self.id
     }
 
     pub fn name(&self) -> &str {
@@ -55,9 +78,35 @@ impl Routine {
         &self.activities
     }
 
+    /// Update status activity berdasarkan id (immutable update: mengembalikan Routine baru).
+    pub fn with_activity_status(
+        mut self,
+        activity_id: &str,
+        next: ActivityStatus,
+    ) -> Result<Self, DomainError> {
+        let Some(pos) = self.activities.iter().position(|a| a.id() == activity_id) else {
+            return Err(DomainError::ActivityNotFound(activity_id.to_string()));
+        };
+        let current = self.activities[pos].clone();
+        self.activities[pos] = current.transition_to(next)?;
+        Ok(self)
+    }
+
     /// Mengembalikan activity yang ditandai sebagai aksi pertama (jika ada).
     pub fn first_action(&self) -> Option<&Activity> {
         self.activities.iter().find(|a| a.is_first_action())
+    }
+
+    /// Mengembalikan activity aktif berikutnya yang belum selesai (untuk "next action"/recovery).
+    pub fn next_pending_action(&self) -> Option<&Activity> {
+        self.activities.iter().find(|a| {
+            a.status().is_active()
+                && matches!(
+                    a.status(),
+                    crate::models::activity::ActivityStatus::Pending
+                        | crate::models::activity::ActivityStatus::InProgress
+                )
+        })
     }
 
     /// Mengevaluasi status routine dari activity yang aktif (bukan Canceled).
@@ -103,17 +152,23 @@ impl Routine {
     /// - skipped/canceled tidak dihitung sebagai completed
     /// - jika tidak ada activity aktif, hasil 0.0
     pub fn progress_percent(&self) -> f64 {
+        self.progress_summary().percent
+    }
+
+    /// Ringkasan progres eksplisit (lebih mudah dipakai FFI/UI daripada float saja).
+    pub fn progress_summary(&self) -> ProgressSummary {
         let active: Vec<&Activity> = self
             .activities
             .iter()
             .filter(|a| a.status().is_active())
             .collect();
-        let total = active.len() as u32;
-        if total == 0 {
-            return 0.0;
+        let total_active = active.len() as u32;
+        let completed_active = active.iter().filter(|a| a.status().is_completed()).count() as u32;
+        ProgressSummary {
+            total_active,
+            completed_active,
+            percent: calculate_progress(completed_active, total_active),
         }
-        let completed = active.iter().filter(|a| a.status().is_completed()).count() as u32;
-        calculate_progress(completed, total)
     }
 }
 

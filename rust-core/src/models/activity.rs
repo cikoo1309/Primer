@@ -77,4 +77,33 @@ impl Activity {
     pub fn is_first_action(&self) -> bool {
         self.is_first_action
     }
+
+    /// Transisi status secara eksplisit (pure). Mengembalikan error untuk transisi yang tidak masuk akal.
+    pub fn transition_to(self, next: ActivityStatus) -> Result<Self, DomainError> {
+        use ActivityStatus::*;
+        let allowed = matches!(
+            (self.status, next),
+            (Pending, InProgress)
+                | (Pending, Completed)
+                | (Pending, Skipped)
+                | (Pending, Canceled)
+                | (InProgress, Completed)
+                | (InProgress, Skipped)
+                | (InProgress, Pending)
+                | (InProgress, Canceled)
+                | (Completed, Pending)
+                | (Skipped, Pending)
+                | (Canceled, Pending)
+        );
+        if !allowed {
+            return Err(DomainError::InvalidStatusTransition {
+                from: format!("{:?}", self.status),
+                to: format!("{:?}", next),
+            });
+        }
+        Ok(Self {
+            status: next,
+            ..self
+        })
+    }
 }
