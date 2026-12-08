@@ -100,8 +100,9 @@ pub struct FfiReminderEvaluationInput {
     pub trigger_already_emitted: bool,
 }
 
-/// Error FFI yang memetakan DomainError ke bentuk yang aman untuk binding.
-/// DomainError tetap dipertahankan sebagai sumber kebenaran domain.
+/// Error FFI yang memetakan DomainError ke bentuk aman untuk binding.
+/// DomainError tetap sumber kebenaran domain; mapping ini menjaga kontrak FFI stabil.
+/// Format pesan: `code: message` (code stabil, machine-readable; message untuk diagnostik).
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Error)]
 #[uniffi(flat_error)]
 pub enum FfiDomainError {
@@ -118,9 +119,27 @@ impl std::fmt::Display for FfiDomainError {
 
 impl std::error::Error for FfiDomainError {}
 
+fn domain_error_code(err: &DomainError) -> &'static str {
+    match err {
+        DomainError::EmptyRoutineName => "empty_routine_name",
+        DomainError::EmptyActivityId => "empty_activity_id",
+        DomainError::EmptyActivityTitle => "empty_activity_title",
+        DomainError::EmptyRoutineId => "empty_routine_id",
+        DomainError::MultipleFirstActions => "multiple_first_actions",
+        DomainError::DuplicateActivityId(_) => "duplicate_activity_id",
+        DomainError::ActivityNotFound(_) => "activity_not_found",
+        DomainError::InvalidTime { .. } => "invalid_time",
+        DomainError::InvalidMinutes(_) => "invalid_minutes",
+        DomainError::InvalidDate { .. } => "invalid_date",
+        DomainError::InvalidStatusTransition { .. } => "invalid_status_transition",
+        DomainError::InvalidPolicy(_) => "invalid_policy",
+    }
+}
+
 impl From<DomainError> for FfiDomainError {
     fn from(value: DomainError) -> Self {
-        Self::Message(value.to_string())
+        let code = domain_error_code(&value);
+        Self::Message(format!("{code}: {value}"))
     }
 }
 
@@ -157,4 +176,47 @@ pub fn evaluate_reminder(
     input: FfiReminderEvaluationInput,
 ) -> Result<FfiReminderDecision, FfiDomainError> {
     evaluate_domain(input).map_err(Into::into)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn base_input() -> FfiReminderEvaluationInput {
+        FfiReminderEvaluationInput {
+            enabled: true,
+            wake_window_start_hour: 5,
+            wake_window_start_minute: 0,
+            wake_window_end_hour: 9,
+            wake_window_end_minute: 0,
+            snooze_minutes: 10,
+            max_follow_ups: 2,
+            follow_up_interval_minutes: 15,
+            profile: FfiNotificationProfile::Persistent,
+            now_hour: 6,
+            now_minute: 30,
+            routine_completed: false,
+            initial_sent_today: false,
+            follow_ups_sent: 0,
+            minutes_since_last_reminder: None,
+            snooze_active: false,
+            kind: FfiTriggerKind::Initial,
+            trigger_already_emitted: false,
+        }
+    }
+
+    #[test]
+    fn ffi_maps_domain_error_with_stable_code_prefix() {
+        let mut bad = base_input();
+        bad.now_hour = 99;
+        let err = evaluate_reminder(bad).unwrap_err();
+        let msg = err.to_string();
+        assert!(msg.starts_with("invalid_time:"));
+    }
+
+    #[test]
+    fn ffi_happy_path_returns_decision() {
+        let ok = evaluate_reminder(base_input()).unwrap();
+        assert_eq!(ok, FfiReminderDecision::AllowInitial);
+    }
 }

@@ -1,1 +1,33 @@
+# Project-local notes (not part of product source)
 PRIMER_MASTER_PROMPT.md
+Phase3.5.md
+
+# Rust
+/rust-core/target/
+/**/target/
+
+# Android / Gradle (Phase 4+)
+.gradle/
+/**/.gradle/
+/local.properties
+/**/local.properties
+/build/
+/**/build/
+/captures/
+/.externalNativeBuild/
+/.cxx/
+
+# IDE / OS
+.vscode/
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*.log
+
+# Kotlin/JVM smoke-test local build outputs (if used)
+/smoke-tests/kotlin-jvm/out/
+/smoke-tests/kotlin-jvm/.gradle/
+/smoke-tests/kotlin-jvm/build/

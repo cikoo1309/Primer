@@ -1227,8 +1227,9 @@ public object FfiConverterTypeFfiReminderEvaluationInput: FfiConverterRustBuffer
 
 
 /**
- * Error FFI yang memetakan DomainError ke bentuk yang aman untuk binding.
- * DomainError tetap dipertahankan sebagai sumber kebenaran domain.
+ * Error FFI yang memetakan DomainError ke bentuk aman untuk binding.
+ * DomainError tetap sumber kebenaran domain; mapping ini menjaga kontrak FFI stabil.
+ * Format pesan: `code: message` (code stabil, machine-readable; message untuk diagnostik).
  */
 sealed class FfiDomainException(message: String): kotlin.Exception(message) {
         
