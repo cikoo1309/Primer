@@ -1,7 +1,10 @@
+pub mod api;
 pub mod errors;
+pub mod ffi;
 pub mod models;
 pub mod rules;
 
+pub use api::{ReminderEvaluationInput, evaluate_reminder};
 pub use errors::DomainError;
 pub use models::activity::{Activity, ActivityStatus};
 pub use models::reminder::{
@@ -13,6 +16,8 @@ pub use rules::notification_rules::{
     evaluate_follow_up, evaluate_initial, evaluate_initial_deduped, evaluate_trigger,
     is_within_wake_window,
 };
+
+uniffi::setup_scaffolding!();
 
 /// Kompatibilitas dengan fungsi awal yang sudah ada.
 pub fn calculate_daily_progress(completed: u32, total: u32) -> f64 {
@@ -359,6 +364,63 @@ mod tests {
             evaluate_initial(&policy, &today_ctx),
             ReminderDecision::AllowInitial
         );
+    }
+
+    #[test]
+    fn api_evaluate_reminder_allows_and_validates() {
+        let input = ReminderEvaluationInput {
+            enabled: true,
+            wake_window_start_hour: 5,
+            wake_window_start_minute: 0,
+            wake_window_end_hour: 9,
+            wake_window_end_minute: 0,
+            snooze_minutes: 10,
+            max_follow_ups: 2,
+            follow_up_interval_minutes: 15,
+            profile: NotificationProfile::Persistent,
+            now_hour: 6,
+            now_minute: 30,
+            routine_completed: false,
+            initial_sent_today: false,
+            follow_ups_sent: 0,
+            minutes_since_last_reminder: None,
+            snooze_active: false,
+            kind: TriggerKind::Initial,
+            trigger_already_emitted: false,
+        };
+        assert_eq!(
+            evaluate_reminder(input).unwrap(),
+            ReminderDecision::AllowInitial
+        );
+
+        let bad = ReminderEvaluationInput {
+            now_hour: 99,
+            now_minute: 0,
+            ..ReminderEvaluationInput {
+                enabled: true,
+                wake_window_start_hour: 5,
+                wake_window_start_minute: 0,
+                wake_window_end_hour: 9,
+                wake_window_end_minute: 0,
+                snooze_minutes: 10,
+                max_follow_ups: 2,
+                follow_up_interval_minutes: 15,
+                profile: NotificationProfile::Persistent,
+                now_hour: 6,
+                now_minute: 0,
+                routine_completed: false,
+                initial_sent_today: false,
+                follow_ups_sent: 0,
+                minutes_since_last_reminder: None,
+                snooze_active: false,
+                kind: TriggerKind::Initial,
+                trigger_already_emitted: false,
+            }
+        };
+        assert!(matches!(
+            evaluate_reminder(bad),
+            Err(DomainError::InvalidTime { .. })
+        ));
     }
 
     #[test]
