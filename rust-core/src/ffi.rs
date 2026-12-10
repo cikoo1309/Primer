@@ -219,4 +219,60 @@ mod tests {
         let ok = evaluate_reminder(base_input()).unwrap();
         assert_eq!(ok, FfiReminderDecision::AllowInitial);
     }
+
+    /// Kontrak FFI: setiap `DomainError` dipetakan ke kode stabil yang
+    /// machine-readable, dan pesan selalu berformat `code: message`.
+    /// Kode ini adalah bagian dari API publik FFI; ubah hanya dengan sengaja.
+    #[test]
+    fn every_domain_error_maps_to_stable_code() {
+        let cases: Vec<(DomainError, &str)> = vec![
+            (DomainError::EmptyRoutineName, "empty_routine_name"),
+            (DomainError::EmptyActivityId, "empty_activity_id"),
+            (DomainError::EmptyActivityTitle, "empty_activity_title"),
+            (DomainError::EmptyRoutineId, "empty_routine_id"),
+            (DomainError::MultipleFirstActions, "multiple_first_actions"),
+            (
+                DomainError::DuplicateActivityId("a1".into()),
+                "duplicate_activity_id",
+            ),
+            (
+                DomainError::ActivityNotFound("a1".into()),
+                "activity_not_found",
+            ),
+            (
+                DomainError::InvalidTime {
+                    hour: 24,
+                    minute: 0,
+                },
+                "invalid_time",
+            ),
+            (DomainError::InvalidMinutes(1440), "invalid_minutes"),
+            (
+                DomainError::InvalidDate {
+                    year: 2026,
+                    month: 13,
+                    day: 1,
+                },
+                "invalid_date",
+            ),
+            (
+                DomainError::InvalidStatusTransition {
+                    from: "completed".into(),
+                    to: "skipped".into(),
+                },
+                "invalid_status_transition",
+            ),
+            (DomainError::InvalidPolicy("bad".into()), "invalid_policy"),
+        ];
+
+        for (err, expected_code) in cases {
+            assert_eq!(
+                domain_error_code(&err),
+                expected_code,
+                "unexpected stable code for {err:?}"
+            );
+            let ffi: FfiDomainError = err.clone().into();
+            assert_eq!(ffi.to_string(), format!("{expected_code}: {err}"));
+        }
+    }
 }

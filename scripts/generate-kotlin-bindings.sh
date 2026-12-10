@@ -45,7 +45,7 @@ echo "[gen-kotlin] >>> generating Kotlin bindings (UniFFI 0.33.0 via pinned crat
 (
   cd "$CRATE_DIR"
   cargo run --manifest-path "$MANIFEST" --features cli --bin uniffi-bindgen -- \
-    generate --library "target/debug/$lib_name" --language kotlin --out-dir "bindings/kotlin"
+    generate --no-format --library "target/debug/$lib_name" --language kotlin --out-dir "bindings/kotlin"
 )
 
 if [[ ! -f "$OUT_DIR/uniffi/rust_core/rust_core.kt" ]]; then
