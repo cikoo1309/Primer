@@ -1,12 +1,283 @@
 package app.primer.feature.plan
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import app.primer.ui.components.PlaceholderContent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.primer.data.local.entity.RoutineEntity
+import app.primer.data.local.entity.RoutineStepEntity
+import java.time.LocalDate
 
 @Composable
-fun PlanScreen() {
-    PlaceholderContent(
-        title = "Plan",
-        description = "Routines and tomorrow intentions will be created here. This space stays offline and on your device.",
-    )
+fun PlanScreen(viewModel: PlanViewModel) {
+    val routines by viewModel.routines.collectAsStateWithLifecycle()
+    val selectedRoutineId by viewModel.selectedRoutineIdState.collectAsStateWithLifecycle()
+    val selectedSteps by viewModel.selectedRoutineSteps.collectAsStateWithLifecycle()
+    val tomorrowPlan by viewModel.tomorrowPlan.collectAsStateWithLifecycle()
+
+    var routineName by rememberSaveable { mutableStateOf("") }
+    var stepTitle by rememberSaveable { mutableStateOf("") }
+    var stepIsFirst by rememberSaveable { mutableStateOf(false) }
+    var intentionNote by rememberSaveable { mutableStateOf("") }
+    var tomorrowActivityTitle by rememberSaveable { mutableStateOf("") }
+    var tomorrowActivities by rememberSaveable { mutableStateOf(listOf<String>()) }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            Text("Plan", style = MaterialTheme.typography.headlineMedium)
+            Text(
+                "Bangun rutinitas dan niat besok. Semua data tetap di perangkat ini.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        item {
+            SectionCard(title = "Routines") {
+                OutlinedTextField(
+                    value = routineName,
+                    onValueChange = { routineName = it },
+                    label = { Text("Nama routine") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                )
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = {
+                        viewModel.createRoutine(routineName)
+                        routineName = ""
+                    },
+                    enabled = routineName.trim().isNotEmpty(),
+                ) { Text("Tambah routine") }
+                if (routines.isEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text("Belum ada routine.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+
+        items(routines, key = { it.id }) { routine ->
+            val selected = routine.id == selectedRoutineId
+            RoutineCard(
+                routine = routine,
+                selected = selected,
+                onSelect = { viewModel.selectRoutine(if (selected) null else routine.id) },
+                onDelete = { viewModel.deleteRoutine(routine) },
+            )
+        }
+
+        if (selectedRoutineId != null) {
+            item {
+                SectionCard(title = "Langkah routine") {
+                    OutlinedTextField(
+                        value = stepTitle,
+                        onValueChange = { stepTitle = it },
+                        label = { Text("Langkah / aktivitas") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { stepIsFirst = !stepIsFirst }) {
+                            Text(if (stepIsFirst) "Aksi pertama: Ya" else "Aksi pertama: Tidak")
+                        }
+                        Spacer(Modifier.weight(1f))
+                        Button(
+                            onClick = {
+                                val id = selectedRoutineId ?: return@Button
+                                viewModel.addStep(id, stepTitle, stepIsFirst)
+                                stepTitle = ""
+                                stepIsFirst = false
+                            },
+                            enabled = stepTitle.trim().isNotEmpty(),
+                        ) { Text("Tambah langkah") }
+                    }
+                    if (selectedSteps.isEmpty()) {
+                        Text("Belum ada langkah.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        selectedSteps.forEach { step ->
+                            StepRow(
+                                step = step,
+                                onSetFirst = { viewModel.setFirstAction(step.routineId, step.id) },
+                                onDelete = { viewModel.deleteStep(step) },
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(onClick = {
+                            viewModel.prefillFromSelectedRoutine { titles -> tomorrowActivities = titles }
+                        }) { Text("Gunakan langkah untuk niat besok") }
+                    }
+                }
+            }
+        }
+
+        item {
+            SectionCard(title = "Niat besok") {
+                val tomorrowDate = LocalDate.now().plusDays(1).toString()
+                val existing = tomorrowPlan
+                if (existing?.intention != null) {
+                    Text(
+                        "Tersimpan untuk $tomorrowDate (${existing.activities.size} aktivitas). Menyimpan lagi akan mengganti rencana besok.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
+                OutlinedTextField(
+                    value = intentionNote,
+                    onValueChange = { intentionNote = it },
+                    label = { Text("Catatan niat (opsional)") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = tomorrowActivityTitle,
+                    onValueChange = { tomorrowActivityTitle = it },
+                    label = { Text("Aktivitas besok") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            val trimmed = tomorrowActivityTitle.trim()
+                            if (trimmed.isNotEmpty()) {
+                                tomorrowActivities = tomorrowActivities + trimmed
+                                tomorrowActivityTitle = ""
+                            }
+                        },
+                        enabled = tomorrowActivityTitle.trim().isNotEmpty(),
+                    ) { Text("Tambah ke daftar") }
+                    Button(
+                        onClick = { viewModel.saveTomorrowIntention(intentionNote, tomorrowActivities) },
+                        enabled = intentionNote.trim().isNotEmpty() || tomorrowActivities.isNotEmpty(),
+                    ) { Text("Simpan niat besok") }
+                }
+                if (tomorrowActivities.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    tomorrowActivities.forEachIndexed { index, title ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("${index + 1}. $title", modifier = Modifier.weight(1f))
+                            TextButton(onClick = {
+                                tomorrowActivities = tomorrowActivities.toMutableList().also { it.removeAt(index) }
+                            }) { Text("Hapus") }
+                        }
+                    }
+                } else {
+                    Spacer(Modifier.height(8.dp))
+                    Text("Belum ada aktivitas besok.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+
+        item { Spacer(Modifier.height(24.dp)) }
+    }
+}
+
+@Composable
+private fun SectionCard(title: String, content: @Composable () -> Unit) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(8.dp))
+            content()
+        }
+    }
+}
+
+@Composable
+private fun RoutineCard(
+    routine: RoutineEntity,
+    selected: Boolean,
+    onSelect: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer
+            else MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onSelect),
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(routine.name, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    if (selected) "Dipilih — kelola langkah di bawah" else "Ketuk untuk kelola langkah",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            TextButton(onClick = onDelete) { Text("Hapus") }
+        }
+    }
+}
+
+@Composable
+private fun StepRow(
+    step: RoutineStepEntity,
+    onSetFirst: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(step.title, style = MaterialTheme.typography.bodyLarge)
+            if (step.isFirstAction) {
+                Text(
+                    "Aksi pertama",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
+        if (!step.isFirstAction) {
+            TextButton(onClick = onSetFirst) { Text("Jadikan pertama") }
+        }
+        TextButton(onClick = onDelete) { Text("Hapus") }
+    }
 }

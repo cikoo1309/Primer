@@ -1,12 +1,196 @@
 package app.primer.feature.today
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import app.primer.ui.components.PlaceholderContent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.primer.data.local.entity.DailyActivityEntity
+import app.primer.data.repository.DailyStatus
+import java.time.LocalDate
+import kotlin.math.roundToInt
 
 @Composable
-fun TodayScreen() {
-    PlaceholderContent(
-        title = "Today",
-        description = "Your daily dashboard will live here. Activities, progress, and quick actions arrive in the next phase.",
-    )
+fun TodayScreen(viewModel: TodayViewModel) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    var quickTitle by rememberSaveable { mutableStateOf("") }
+    val plan = state.plan
+    val activities = plan?.activities.orEmpty()
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            Text("Today", style = MaterialTheme.typography.headlineMedium)
+            Text(
+                LocalDate.now().toString(),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text("Progress", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(8.dp))
+                    val progress = (state.progressPercent / 100.0).coerceIn(0.0, 1.0).toFloat()
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "${state.progressPercent.roundToInt()}% selesai (${state.completedCount}/${state.totalCount} aktivitas)",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        "Dihitung oleh Rust core.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+        }
+
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text("Tambah aktivitas cepat", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = quickTitle,
+                        onValueChange = { quickTitle = it },
+                        label = { Text("Aktivitas hari ini") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Button(
+                        onClick = {
+                            viewModel.addQuickActivity(quickTitle)
+                            quickTitle = ""
+                        },
+                        enabled = quickTitle.trim().isNotEmpty(),
+                    ) { Text("Tambah") }
+                }
+            }
+        }
+
+        if (plan?.intention?.note?.isNotBlank() == true) {
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text("Niat hari ini", style = MaterialTheme.typography.titleMedium)
+                        Spacer(Modifier.height(4.dp))
+                        Text(plan.intention.note, style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+            }
+        }
+
+        if (activities.isEmpty()) {
+            item {
+                Text(
+                    "Belum ada aktivitas hari ini. Tambah aktivitas cepat atau simpan niat besok dari tab Plan.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        } else {
+            items(activities, key = { it.id }) { activity ->
+                ActivityCard(
+                    activity = activity,
+                    onSetStatus = { status -> viewModel.setStatus(activity, status) },
+                    onDelete = { viewModel.delete(activity) },
+                )
+            }
+        }
+
+        item { Spacer(Modifier.height(24.dp)) }
+    }
+}
+
+@Composable
+private fun ActivityCard(
+    activity: DailyActivityEntity,
+    onSetStatus: (DailyStatus) -> Unit,
+    onDelete: () -> Unit,
+) {
+    val status = DailyStatus.fromRaw(activity.status)
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(activity.titleSnapshot, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        statusLabel(status),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                TextButton(onClick = onDelete) { Text("Hapus") }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (status != DailyStatus.COMPLETED) {
+                    Button(onClick = { onSetStatus(DailyStatus.COMPLETED) }) { Text("Selesai") }
+                } else {
+                    OutlinedButton(onClick = { onSetStatus(DailyStatus.PENDING) }) { Text("Batalkan selesai") }
+                }
+                if (status == DailyStatus.PENDING) {
+                    OutlinedButton(onClick = { onSetStatus(DailyStatus.IN_PROGRESS) }) { Text("Mulai") }
+                }
+                if (status != DailyStatus.SKIPPED && status != DailyStatus.COMPLETED) {
+                    TextButton(onClick = { onSetStatus(DailyStatus.SKIPPED) }) { Text("Lewati") }
+                }
+            }
+        }
+    }
+}
+
+private fun statusLabel(status: DailyStatus): String = when (status) {
+    DailyStatus.PENDING -> "Belum dimulai"
+    DailyStatus.IN_PROGRESS -> "Sedang dikerjakan"
+    DailyStatus.COMPLETED -> "Selesai"
+    DailyStatus.SKIPPED -> "Dilewati"
 }

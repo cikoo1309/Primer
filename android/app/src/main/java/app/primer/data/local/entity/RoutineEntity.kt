@@ -1,4 +1,4 @@
-package app.primer.data.local
+package app.primer.data.local.entity
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
@@ -8,4 +8,5 @@ data class RoutineEntity(
     @PrimaryKey val id: String,
     val name: String,
     val createdAtEpochMillis: Long,
+    val isArchived: Boolean = false,
 )

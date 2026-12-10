@@ -732,6 +732,8 @@ internal object IntegrityCheckingUniffiLib {
     }
 
     internal fun ensureInitialized() = Unit
+    external fun uniffi_rust_core_checksum_func_calculate_daily_progress(
+    ): Int
     external fun uniffi_rust_core_checksum_func_evaluate_reminder(
     ): Int
     external fun ffi_rust_core_uniffi_contract_version(
@@ -750,6 +752,8 @@ internal object UniffiLib {
     }
 
     internal fun ensureInitialized() = Unit
+    external fun uniffi_rust_core_fn_func_calculate_daily_progress(`completed`: Int,`total`: Int,uniffi_out_err: Pointer, 
+    ): Double
     external fun uniffi_rust_core_fn_func_evaluate_reminder(`input`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun ffi_rust_core_rustbuffer_alloc(`size`: Long,uniffi_out_err: Pointer, 
@@ -871,6 +875,9 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 }
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
+    if ((lib.uniffi_rust_core_checksum_func_calculate_daily_progress() and 0xFFFF) != 26225) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_rust_core_checksum_func_evaluate_reminder() and 0xFFFF) != 17260) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1018,6 +1025,52 @@ public object FfiConverterUShort: FfiConverter<UShort, Short> {
 
     override fun write(value: UShort, buf: ByteBuffer) {
         buf.putShort(value.toShort())
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterUInt: FfiConverter<UInt, Int> {
+    override fun lift(value: Int): UInt {
+        return value.toUInt()
+    }
+
+    override fun read(buf: ByteBuffer): UInt {
+        return lift(buf.getInt())
+    }
+
+    override fun lower(value: UInt): Int {
+        return value.toInt()
+    }
+
+    override fun allocationSize(value: UInt) = 4UL
+
+    override fun write(value: UInt, buf: ByteBuffer) {
+        buf.putInt(value.toInt())
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterDouble: FfiConverter<Double, Double> {
+    override fun lift(value: Double): Double {
+        return value
+    }
+
+    override fun read(buf: ByteBuffer): Double {
+        return buf.getDouble()
+    }
+
+    override fun lower(value: Double): Double {
+        return value
+    }
+
+    override fun allocationSize(value: Double) = 8UL
+
+    override fun write(value: Double, buf: ByteBuffer) {
+        buf.putDouble(value)
     }
 }
 
@@ -1423,6 +1476,21 @@ public object FfiConverterOptionalUShort: FfiConverterRustBuffer<kotlin.UShort?>
         }
     }
 }
+        /**
+         * Menghitung progres harian (0.0 - 100.0) secara deterministik.
+         */ fun `calculateDailyProgress`(`completed`: kotlin.UInt, `total`: kotlin.UInt): kotlin.Double {
+            return FfiConverterDouble.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_rust_core_fn_func_calculate_daily_progress(
+    
+        
+        FfiConverterUInt.lower(`completed`),
+        FfiConverterUInt.lower(`total`),_status)
+}
+    )
+    }
+    
+
         /**
          * Satu-satunya entrypoint FFI Phase 3: evaluasi reminder secara deterministik.
          */

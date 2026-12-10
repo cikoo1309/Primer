@@ -1,0 +1,66 @@
+package app.primer.data.local.dao
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Transaction
+import androidx.room.Update
+import app.primer.data.local.entity.DailyActivityEntity
+import app.primer.data.local.entity.IntentionEntity
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface IntentionDao {
+    @Query("SELECT * FROM intentions WHERE targetLocalDate = :date LIMIT 1")
+    fun observeIntentionForDate(date: String): Flow<IntentionEntity?>
+
+    @Query("SELECT * FROM intentions WHERE targetLocalDate = :date LIMIT 1")
+    suspend fun getIntentionForDate(date: String): IntentionEntity?
+
+    @Query("SELECT * FROM daily_activities WHERE scheduledLocalDate = :date ORDER BY position ASC")
+    fun observeActivitiesForDate(date: String): Flow<List<DailyActivityEntity>>
+
+    @Query("SELECT * FROM daily_activities WHERE scheduledLocalDate = :date ORDER BY position ASC")
+    suspend fun getActivitiesForDate(date: String): List<DailyActivityEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertIntention(intention: IntentionEntity)
+
+    @Update
+    suspend fun updateIntention(intention: IntentionEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertActivities(activities: List<DailyActivityEntity>)
+
+    @Update
+    suspend fun updateActivity(activity: DailyActivityEntity)
+
+    @Query("DELETE FROM daily_activities WHERE id = :activityId")
+    suspend fun deleteActivity(activityId: String)
+
+    @Query("SELECT COALESCE(MAX(position), -1) FROM daily_activities WHERE scheduledLocalDate = :date")
+    suspend fun maxPositionForDate(date: String): Int
+
+    @Transaction
+    suspend fun replacePlanForDate(
+        intention: IntentionEntity,
+        activities: List<DailyActivityEntity>,
+    ) {
+        val existing = getIntentionForDate(intention.targetLocalDate)
+        val resolvedIntention = if (existing != null) {
+            deleteActivitiesForDate(intention.targetLocalDate)
+            intention.copy(
+                id = existing.id,
+                createdAtEpochMillis = existing.createdAtEpochMillis,
+            )
+        } else {
+            intention
+        }
+        upsertIntention(resolvedIntention)
+        insertActivities(activities.map { it.copy(intentionId = resolvedIntention.id) })
+    }
+
+    @Query("DELETE FROM daily_activities WHERE scheduledLocalDate = :date")
+    suspend fun deleteActivitiesForDate(date: String)
+}

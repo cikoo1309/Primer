@@ -178,6 +178,12 @@ pub fn evaluate_reminder(
     evaluate_domain(input).map_err(Into::into)
 }
 
+/// Menghitung progres harian (0.0 - 100.0) secara deterministik.
+#[uniffi::export]
+pub fn calculate_daily_progress(completed: u32, total: u32) -> f64 {
+    crate::calculate_daily_progress(completed, total)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

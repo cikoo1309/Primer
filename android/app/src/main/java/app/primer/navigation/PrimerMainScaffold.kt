@@ -14,13 +14,21 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.lifecycle.viewmodel.compose.viewModel
+import app.primer.data.repository.PrimerRepository
+import app.primer.data.rust.RustCoreGateway
 import app.primer.feature.insights.InsightsScreen
 import app.primer.feature.plan.PlanScreen
+import app.primer.feature.plan.PlanViewModel
 import app.primer.feature.settings.SettingsScreen
 import app.primer.feature.today.TodayScreen
+import app.primer.feature.today.TodayViewModel
 
 @Composable
-fun PrimerMainScaffold() {
+fun PrimerMainScaffold(
+    repository: PrimerRepository,
+    rustCoreGateway: RustCoreGateway,
+) {
     val navController = rememberNavController()
     val currentBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = currentBackStackEntry?.destination?.route
@@ -57,8 +65,14 @@ fun PrimerMainScaffold() {
             startDestination = Destination.Today.route,
             modifier = Modifier.padding(innerPadding),
         ) {
-            composable(Destination.Today.route) { TodayScreen() }
-            composable(Destination.Plan.route) { PlanScreen() }
+            composable(Destination.Today.route) {
+                val vm: TodayViewModel = viewModel(factory = TodayViewModel.factory(repository, rustCoreGateway))
+                TodayScreen(viewModel = vm)
+            }
+            composable(Destination.Plan.route) {
+                val vm: PlanViewModel = viewModel(factory = PlanViewModel.factory(repository))
+                PlanScreen(viewModel = vm)
+            }
             composable(Destination.Insights.route) { InsightsScreen() }
             composable(Destination.Settings.route) { SettingsScreen() }
         }
