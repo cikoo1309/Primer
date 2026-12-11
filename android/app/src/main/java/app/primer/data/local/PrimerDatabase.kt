@@ -16,7 +16,7 @@ import app.primer.data.local.entity.RoutineStepEntity
         IntentionEntity::class,
         DailyActivityEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = false,
 )
 abstract class PrimerDatabase : RoomDatabase() {

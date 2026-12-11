@@ -56,10 +56,11 @@ class PlanViewModel(
         viewModelScope.launch { repository.renameRoutine(routine, trimmed, category) }
     }
 
-    fun addStep(routineId: String, title: String, isFirstAction: Boolean) {
+    fun addStep(routineId: String, title: String, isFirstAction: Boolean, preferredLocalTime: String = "", durationMinutes: String = "") {
         val trimmed = title.trim()
         if (trimmed.isEmpty()) return
-        viewModelScope.launch { repository.addStep(routineId, trimmed, isFirstAction) }
+        val duration = durationMinutes.trim().toIntOrNull()
+        viewModelScope.launch { repository.addStep(routineId, trimmed, isFirstAction, preferredLocalTime, duration) }
     }
 
     fun deleteStep(step: RoutineStepEntity) {
@@ -89,6 +90,11 @@ class PlanViewModel(
     fun prefillFromSelectedRoutine(onPrefill: (List<String>) -> Unit) {
         val titles = selectedRoutineSteps.value.sortedBy { it.position }.map { it.title }
         if (titles.isNotEmpty()) onPrefill(titles)
+    }
+
+    fun saveTomorrowFromRoutine(note: String) {
+        val routineId = selectedRoutineId.value ?: return
+        viewModelScope.launch { repository.saveTomorrowIntentionFromRoutine(LocalDate.now().plusDays(1), routineId, note) }
     }
 
     companion object {

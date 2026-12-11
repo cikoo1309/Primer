@@ -3,6 +3,7 @@ package app.primer.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.primer.data.preferences.UserPreferencesRepository
 import app.primer.data.repository.PrimerRepository
 import app.primer.data.rust.RustCoreGateway
 import app.primer.feature.onboarding.OnboardingScreen
@@ -15,6 +16,7 @@ fun PrimerApp(
     onboardingViewModel: OnboardingViewModel,
     repository: PrimerRepository,
     rustCoreGateway: RustCoreGateway,
+    userPreferencesRepository: UserPreferencesRepository,
 ) {
     val onboardingCompleted by onboardingViewModel.onboardingCompleted.collectAsStateWithLifecycle()
 
@@ -28,6 +30,7 @@ fun PrimerApp(
         true -> PrimerMainScaffold(
             repository = repository,
             rustCoreGateway = rustCoreGateway,
+            userPreferencesRepository = userPreferencesRepository,
         )
     }
 }

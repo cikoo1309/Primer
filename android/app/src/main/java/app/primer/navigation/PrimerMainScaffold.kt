@@ -9,12 +9,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import androidx.lifecycle.viewmodel.compose.viewModel
+import app.primer.data.preferences.UserPreferencesRepository
 import app.primer.data.repository.PrimerRepository
 import app.primer.data.rust.RustCoreGateway
 import app.primer.feature.insights.InsightsScreen
@@ -29,6 +30,7 @@ import app.primer.feature.today.TodayViewModel
 fun PrimerMainScaffold(
     repository: PrimerRepository,
     rustCoreGateway: RustCoreGateway,
+    userPreferencesRepository: UserPreferencesRepository,
 ) {
     val navController = rememberNavController()
     val currentBackStackEntry by navController.currentBackStackEntryAsState()
@@ -78,7 +80,7 @@ fun PrimerMainScaffold(
             composable(Destination.Settings.route) {
                 val vm: SettingsViewModel = viewModel(
                     factory = SettingsViewModel.factory(
-                        preferencesRepository = (androidx.compose.ui.platform.LocalContext.current.applicationContext as app.primer.PrimerApplication).container.userPreferencesRepository,
+                        preferencesRepository = userPreferencesRepository,
                         primerRepository = repository,
                     ),
                 )

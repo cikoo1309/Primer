@@ -78,7 +78,13 @@ class PrimerRepository(
         routineDao.deleteRoutine(routine)
     }
 
-    suspend fun addStep(routineId: String, title: String, isFirstAction: Boolean) {
+    suspend fun addStep(
+        routineId: String,
+        title: String,
+        isFirstAction: Boolean,
+        preferredLocalTime: String? = null,
+        durationMinutes: Int? = null,
+    ) {
         val existing = routineDao.getSteps(routineId)
         val position = (existing.maxOfOrNull { it.position } ?: -1) + 1
         val step = RoutineStepEntity(
@@ -87,6 +93,8 @@ class PrimerRepository(
             title = title.trim(),
             position = position,
             isFirstAction = false,
+            preferredLocalTime = preferredLocalTime?.trim()?.ifBlank { null },
+            durationMinutes = durationMinutes?.takeIf { it > 0 },
         )
         routineDao.insertStep(step)
         val shouldBeFirst = isFirstAction || existing.none { it.isFirstAction }
@@ -127,6 +135,38 @@ class PrimerRepository(
         val moved = steps.removeAt(index)
         steps.add(target, moved)
         routineDao.updateSteps(steps.mapIndexed { i, item -> item.copy(position = i) })
+    }
+
+    suspend fun saveTomorrowIntentionFromRoutine(targetDate: LocalDate, routineId: String, note: String) {
+        val key = targetDate.toString()
+        val now = System.currentTimeMillis()
+        val steps = routineDao.getSteps(routineId).sortedBy { it.position }
+        val cleanedNote = note.trim().ifBlank { null }
+        if (steps.isEmpty() && cleanedNote == null) return
+        val intention = IntentionEntity(
+            id = UUID.randomUUID().toString(),
+            targetLocalDate = key,
+            note = cleanedNote,
+            createdAtEpochMillis = now,
+            updatedAtEpochMillis = now,
+        )
+        val activities = steps.mapIndexed { index, step ->
+            DailyActivityEntity(
+                id = UUID.randomUUID().toString(),
+                intentionId = intention.id,
+                routineStepId = step.id,
+                scheduledLocalDate = key,
+                titleSnapshot = step.title,
+                status = DailyStatus.PENDING.name,
+                position = index,
+                isFirstAction = step.isFirstAction,
+                scheduledLocalTime = step.preferredLocalTime,
+                durationMinutes = step.durationMinutes,
+                createdAtEpochMillis = now,
+                completedAtEpochMillis = null,
+            )
+        }
+        intentionDao.replacePlanForDate(intention, activities)
     }
 
     suspend fun saveTomorrowIntention(targetDate: LocalDate, note: String, titles: List<String>, firstActionIndex: Int = 0) {

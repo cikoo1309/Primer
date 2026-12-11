@@ -43,6 +43,8 @@ fun PlanScreen(viewModel: PlanViewModel) {
     var routineCategory by rememberSaveable { mutableStateOf("") }
     var stepTitle by rememberSaveable { mutableStateOf("") }
     var stepIsFirst by rememberSaveable { mutableStateOf(false) }
+    var stepTime by rememberSaveable { mutableStateOf("") }
+    var stepDuration by rememberSaveable { mutableStateOf("") }
     var intentionNote by rememberSaveable { mutableStateOf("") }
     var tomorrowActivityTitle by rememberSaveable { mutableStateOf("") }
     var tomorrowActivities by rememberSaveable { mutableStateOf(listOf<String>()) }
@@ -117,6 +119,23 @@ fun PlanScreen(viewModel: PlanViewModel) {
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                     )
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = stepTime,
+                            onValueChange = { stepTime = it },
+                            label = { Text("Waktu (HH:mm, opsional)") },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true,
+                        )
+                        OutlinedTextField(
+                            value = stepDuration,
+                            onValueChange = { stepDuration = it.filter { c -> c.isDigit() } },
+                            label = { Text("Durasi menit") },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true,
+                        )
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         TextButton(onClick = { stepIsFirst = !stepIsFirst }) {
                             Text(if (stepIsFirst) "Aksi pertama: Ya" else "Aksi pertama: Tidak")
@@ -125,9 +144,11 @@ fun PlanScreen(viewModel: PlanViewModel) {
                         Button(
                             onClick = {
                                 val id = selectedRoutineId ?: return@Button
-                                viewModel.addStep(id, stepTitle, stepIsFirst)
+                                viewModel.addStep(id, stepTitle, stepIsFirst, stepTime, stepDuration)
                                 stepTitle = ""
                                 stepIsFirst = false
+                                stepTime = ""
+                                stepDuration = ""
                             },
                             enabled = stepTitle.trim().isNotEmpty(),
                         ) { Text("Tambah langkah") }
@@ -148,9 +169,13 @@ fun PlanScreen(viewModel: PlanViewModel) {
                             )
                         }
                         Spacer(Modifier.height(8.dp))
-                        OutlinedButton(onClick = {
-                            viewModel.prefillFromSelectedRoutine { titles -> tomorrowActivities = titles }
-                        }) { Text("Gunakan langkah untuk niat besok") }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = {
+                                viewModel.prefillFromSelectedRoutine { titles -> tomorrowActivities = titles; if (firstActionIndex !in titles.indices) firstActionIndex = 0 }
+                            }) { Text("Prefill judul") }
+                            OutlinedButton(onClick = { viewModel.saveTomorrowFromRoutine(intentionNote) }) { Text("Simpan dari routine") }
+                        }
+                        Text("“Simpan dari routine” menyalin waktu/durasi/aksi pertama dari langkah.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -326,7 +351,12 @@ private fun StepRow(
                     OutlinedTextField(value = draft, onValueChange = { draft = it }, label = { Text("Nama langkah") }, singleLine = true)
                 } else {
                     Text(step.title, style = MaterialTheme.typography.bodyLarge)
-                    if (step.isFirstAction) Text("Aksi pertama", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    val meta = listOfNotNull(
+                        step.preferredLocalTime?.takeIf { it.isNotBlank() },
+                        step.durationMinutes?.let { "$it menit" },
+                        if (step.isFirstAction) "Aksi pertama" else null,
+                    ).joinToString(" · ")
+                    if (meta.isNotBlank()) Text(meta, style = MaterialTheme.typography.labelSmall, color = if (step.isFirstAction) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             if (editing) {

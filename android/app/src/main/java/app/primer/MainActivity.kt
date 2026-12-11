@@ -26,6 +26,7 @@ class MainActivity : ComponentActivity() {
                     onboardingViewModel = onboardingViewModel,
                     repository = container.repository,
                     rustCoreGateway = container.rustCoreGateway,
+                    userPreferencesRepository = userPreferencesRepository,
                 )
             }
         }

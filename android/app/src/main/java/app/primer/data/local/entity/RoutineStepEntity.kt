@@ -26,4 +26,6 @@ data class RoutineStepEntity(
     val title: String,
     val position: Int,
     val isFirstAction: Boolean,
+    val preferredLocalTime: String? = null,
+    val durationMinutes: Int? = null,
 )
