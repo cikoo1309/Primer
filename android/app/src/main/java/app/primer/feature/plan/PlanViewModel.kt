@@ -30,17 +30,24 @@ class PlanViewModel(
             if (id == null) flowOf(emptyList()) else repository.observeRoutineSteps(id)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val tomorrowPlan = repository.observeTodayPlan(LocalDate.now().plusDays(1))
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    private val targetDate = MutableStateFlow(LocalDate.now().plusDays(1))
+    val targetDateState: StateFlow<LocalDate> = targetDate
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val planForTargetDate = targetDate.flatMapLatest { date ->
+        repository.observeTodayPlan(date)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val tomorrowPlan = planForTargetDate
 
     fun selectRoutine(routineId: String?) {
         selectedRoutineId.value = routineId
     }
 
-    fun createRoutine(name: String, category: String = "") {
+    fun createRoutine(name: String, category: String = "", activeDaysCsv: String = "") {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return
-        viewModelScope.launch { repository.createRoutine(trimmed, category) }
+        viewModelScope.launch { repository.createRoutine(trimmed, category, activeDaysCsv) }
     }
 
     fun deleteRoutine(routine: RoutineEntity) {
@@ -50,10 +57,14 @@ class PlanViewModel(
         }
     }
 
-    fun renameRoutine(routine: RoutineEntity, name: String, category: String? = routine.category) {
+    fun renameRoutine(routine: RoutineEntity, name: String, category: String? = routine.category, activeDaysCsv: String? = routine.activeDaysCsv) {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return
-        viewModelScope.launch { repository.renameRoutine(routine, trimmed, category) }
+        viewModelScope.launch { repository.renameRoutine(routine, trimmed, category, activeDaysCsv) }
+    }
+
+    fun setRoutineActive(routine: RoutineEntity, active: Boolean) {
+        viewModelScope.launch { repository.setRoutineActive(routine, active) }
     }
 
     fun addStep(routineId: String, title: String, isFirstAction: Boolean, preferredLocalTime: String = "", durationMinutes: String = "") {
@@ -75,16 +86,28 @@ class PlanViewModel(
         viewModelScope.launch { repository.renameStep(step, title) }
     }
 
+    fun updateStepDetails(step: RoutineStepEntity, title: String, preferredLocalTime: String, durationMinutes: String) {
+        val duration = durationMinutes.trim().toIntOrNull()
+        viewModelScope.launch { repository.updateStepDetails(step, title, preferredLocalTime, duration) }
+    }
+
     fun moveStep(step: RoutineStepEntity, delta: Int) {
         viewModelScope.launch { repository.moveStep(step.routineId, step.id, delta) }
     }
 
-    fun saveTomorrowIntention(note: String, titles: List<String>, firstActionIndex: Int = 0) {
+    fun setTargetDate(date: LocalDate) { targetDate.value = date }
+
+    fun saveIntention(note: String, titles: List<String>, firstActionIndex: Int = 0) {
         val cleaned = titles.map { it.trim() }.filter { it.isNotEmpty() }
         if (cleaned.isEmpty() && note.trim().isEmpty()) return
+        val date = targetDate.value
         viewModelScope.launch {
-            repository.saveTomorrowIntention(LocalDate.now().plusDays(1), note, cleaned, firstActionIndex)
+            repository.saveIntentionForDate(date, note, cleaned, firstActionIndex)
         }
+    }
+
+    fun saveTomorrowIntention(note: String, titles: List<String>, firstActionIndex: Int = 0) {
+        saveIntention(note, titles, firstActionIndex)
     }
 
     fun prefillFromSelectedRoutine(onPrefill: (List<String>) -> Unit) {
@@ -92,9 +115,17 @@ class PlanViewModel(
         if (titles.isNotEmpty()) onPrefill(titles)
     }
 
-    fun saveTomorrowFromRoutine(note: String) {
+    fun saveFromRoutine(note: String) {
         val routineId = selectedRoutineId.value ?: return
-        viewModelScope.launch { repository.saveTomorrowIntentionFromRoutine(LocalDate.now().plusDays(1), routineId, note) }
+        val date = targetDate.value
+        viewModelScope.launch { repository.saveIntentionForDateFromRoutine(date, routineId, note) }
+    }
+
+    fun saveTomorrowFromRoutine(note: String) { saveFromRoutine(note) }
+
+    fun clearPlanForTargetDate() {
+        val date = targetDate.value
+        viewModelScope.launch { repository.clearPlanForDate(date) }
     }
 
     companion object {

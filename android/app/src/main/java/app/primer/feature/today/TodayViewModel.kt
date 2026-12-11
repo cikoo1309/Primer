@@ -27,6 +27,7 @@ class TodayViewModel(
     private val repository: PrimerRepository,
     private val rustCoreGateway: RustCoreGateway,
 ) : ViewModel() {
+    private var lastDeleted: DailyActivityEntity? = null
     val uiState: StateFlow<TodayUiState> = repository.observeTodayPlan(LocalDate.now())
         .map { plan ->
             val activities = plan.activities
@@ -62,7 +63,16 @@ class TodayViewModel(
     }
 
     fun delete(activity: DailyActivityEntity) {
+        lastDeleted = activity
         viewModelScope.launch { repository.deleteActivity(activity) }
+    }
+
+    fun undoDelete() {
+        val item = lastDeleted ?: return
+        viewModelScope.launch {
+            repository.restoreActivity(item)
+            lastDeleted = null
+        }
     }
 
     fun rename(activity: DailyActivityEntity, title: String) {

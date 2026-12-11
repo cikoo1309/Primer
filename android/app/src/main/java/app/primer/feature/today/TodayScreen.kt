@@ -17,11 +17,15 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -32,14 +36,18 @@ import app.primer.data.local.entity.DailyActivityEntity
 import app.primer.data.repository.DailyStatus
 import java.time.LocalDate
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 @Composable
 fun TodayScreen(viewModel: TodayViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var quickTitle by rememberSaveable { mutableStateOf("") }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     val plan = state.plan
     val activities = plan?.activities.orEmpty()
 
+    androidx.compose.foundation.layout.Box(modifier = Modifier.fillMaxSize()) {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -124,31 +132,38 @@ fun TodayScreen(viewModel: TodayViewModel) {
         if (activities.isEmpty()) {
             item {
                 Text(
-                    "Belum ada aktivitas hari ini. Tambah aktivitas cepat atau simpan niat besok dari tab Plan.",
+                    "Belum ada aktivitas hari ini. Tambah aktivitas cepat atau simpan niat dari tab Plan.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         } else {
-            itemsIndexed(activities, key = { _, item -> item.id }) { index, activity ->
+            itemsIndexed(activities, key = { _, item: DailyActivityEntity -> item.id }) { index: Int, activity: DailyActivityEntity ->
                 ActivityCard(
                     activity = activity,
                     canMoveUp = index > 0,
                     canMoveDown = index < activities.lastIndex,
                     onMoveUp = { viewModel.move(activity, -1) },
                     onMoveDown = { viewModel.move(activity, 1) },
-                    onRename = { title -> viewModel.rename(activity, title) },
+                    onRename = { title: String -> viewModel.rename(activity, title) },
                     onSetFirstAction = { viewModel.setFirstAction(activity) },
-                    onSetStatus = { status -> viewModel.setStatus(activity, status) },
-                    onDelete = { viewModel.delete(activity) },
+                    onSetStatus = { status: DailyStatus -> viewModel.setStatus(activity, status) },
+                    onDelete = {
+                        viewModel.delete(activity)
+                        scope.launch {
+                            val r = snackbarHostState.showSnackbar("Aktivitas dihapus", actionLabel = "Urungkan")
+                            if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) viewModel.undoDelete()
+                        }
+                    },
                 )
             }
         }
 
         item { Spacer(Modifier.height(24.dp)) }
     }
+    SnackbarHost(hostState = snackbarHostState, modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter))
+    }
 }
-
 @Composable
 private fun ActivityCard(
     activity: DailyActivityEntity,
@@ -162,8 +177,8 @@ private fun ActivityCard(
     onDelete: () -> Unit,
 ) {
     val status = DailyStatus.fromRaw(activity.status)
-    var editing by rememberSaveable(activity.id) { mutableStateOf(false) }
-    var draft by rememberSaveable(activity.id, activity.titleSnapshot) { mutableStateOf(activity.titleSnapshot) }
+    var editing by androidx.compose.runtime.saveable.rememberSaveable(activity.id) { androidx.compose.runtime.mutableStateOf(false) }
+    var draft by androidx.compose.runtime.saveable.rememberSaveable(activity.id, activity.titleSnapshot) { androidx.compose.runtime.mutableStateOf(activity.titleSnapshot) }
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         modifier = Modifier.fillMaxWidth(),
@@ -175,9 +190,12 @@ private fun ActivityCard(
                         OutlinedTextField(value = draft, onValueChange = { draft = it }, label = { Text("Nama aktivitas") }, singleLine = true)
                     } else {
                         Text(activity.titleSnapshot, style = MaterialTheme.typography.titleMedium)
-                        if (activity.isFirstAction) {
-                            Text("Aksi pertama", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                        }
+                        val meta = listOfNotNull(
+                            activity.scheduledLocalTime?.takeIf { it.isNotBlank() },
+                            activity.durationMinutes?.let { "$it menit" },
+                            if (activity.isFirstAction) "Aksi pertama" else null,
+                        ).joinToString(" · ")
+                        if (meta.isNotBlank()) Text(meta, style = MaterialTheme.typography.labelSmall, color = if (activity.isFirstAction) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(statusLabel(status), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }

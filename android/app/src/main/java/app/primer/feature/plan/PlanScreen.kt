@@ -37,10 +37,12 @@ fun PlanScreen(viewModel: PlanViewModel) {
     val routines by viewModel.routines.collectAsStateWithLifecycle()
     val selectedRoutineId by viewModel.selectedRoutineIdState.collectAsStateWithLifecycle()
     val selectedSteps by viewModel.selectedRoutineSteps.collectAsStateWithLifecycle()
-    val tomorrowPlan by viewModel.tomorrowPlan.collectAsStateWithLifecycle()
+    val targetDate by viewModel.targetDateState.collectAsStateWithLifecycle()
+    val plan by viewModel.planForTargetDate.collectAsStateWithLifecycle()
 
     var routineName by rememberSaveable { mutableStateOf("") }
     var routineCategory by rememberSaveable { mutableStateOf("") }
+    var routineDays by rememberSaveable { mutableStateOf("") }
     var stepTitle by rememberSaveable { mutableStateOf("") }
     var stepIsFirst by rememberSaveable { mutableStateOf(false) }
     var stepTime by rememberSaveable { mutableStateOf("") }
@@ -83,11 +85,20 @@ fun PlanScreen(viewModel: PlanViewModel) {
                     singleLine = true,
                 )
                 Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = routineDays,
+                    onValueChange = { routineDays = it },
+                    label = { Text("Hari aktif (opsional, mis. MON,TUE,WED)") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                )
+                Spacer(Modifier.height(8.dp))
                 Button(
                     onClick = {
-                        viewModel.createRoutine(routineName, routineCategory)
+                        viewModel.createRoutine(routineName, routineCategory, routineDays)
                         routineName = ""
                         routineCategory = ""
+                        routineDays = ""
                     },
                     enabled = routineName.trim().isNotEmpty(),
                 ) { Text("Tambah routine") }
@@ -104,7 +115,8 @@ fun PlanScreen(viewModel: PlanViewModel) {
                 routine = routine,
                 selected = selected,
                 onSelect = { viewModel.selectRoutine(if (selected) null else routine.id) },
-                onRename = { name, category -> viewModel.renameRoutine(routine, name, category) },
+                onRename = { name, category, days -> viewModel.renameRoutine(routine, name, category, days) },
+                onToggleActive = { active -> viewModel.setRoutineActive(routine, active) },
                 onDelete = { viewModel.deleteRoutine(routine) },
             )
         }
@@ -127,6 +139,10 @@ fun PlanScreen(viewModel: PlanViewModel) {
                             label = { Text("Waktu (HH:mm, opsional)") },
                             modifier = Modifier.weight(1f),
                             singleLine = true,
+                            isError = stepTime.isNotBlank() && !app.primer.data.repository.isValidLocalTimeInput(stepTime),
+                            supportingText = {
+                                if (stepTime.isNotBlank() && !app.primer.data.repository.isValidLocalTimeInput(stepTime)) Text("Format HH:mm (00:00-23:59)")
+                            },
                         )
                         OutlinedTextField(
                             value = stepDuration,
@@ -141,6 +157,7 @@ fun PlanScreen(viewModel: PlanViewModel) {
                             Text(if (stepIsFirst) "Aksi pertama: Ya" else "Aksi pertama: Tidak")
                         }
                         Spacer(Modifier.weight(1f))
+                        val timeValid = stepTime.isBlank() || app.primer.data.repository.isValidLocalTimeInput(stepTime)
                         Button(
                             onClick = {
                                 val id = selectedRoutineId ?: return@Button
@@ -150,7 +167,7 @@ fun PlanScreen(viewModel: PlanViewModel) {
                                 stepTime = ""
                                 stepDuration = ""
                             },
-                            enabled = stepTitle.trim().isNotEmpty(),
+                            enabled = stepTitle.trim().isNotEmpty() && timeValid,
                         ) { Text("Tambah langkah") }
                     }
                     if (selectedSteps.isEmpty()) {
@@ -163,7 +180,7 @@ fun PlanScreen(viewModel: PlanViewModel) {
                                 canMoveDown = index < selectedSteps.lastIndex,
                                 onMoveUp = { viewModel.moveStep(step, -1) },
                                 onMoveDown = { viewModel.moveStep(step, 1) },
-                                onRename = { title -> viewModel.renameStep(step, title) },
+                                onSave = { title, time, duration -> viewModel.updateStepDetails(step, title, time, duration) },
                                 onSetFirst = { viewModel.setFirstAction(step.routineId, step.id) },
                                 onDelete = { viewModel.deleteStep(step) },
                             )
@@ -173,21 +190,27 @@ fun PlanScreen(viewModel: PlanViewModel) {
                             OutlinedButton(onClick = {
                                 viewModel.prefillFromSelectedRoutine { titles -> tomorrowActivities = titles; if (firstActionIndex !in titles.indices) firstActionIndex = 0 }
                             }) { Text("Prefill judul") }
-                            OutlinedButton(onClick = { viewModel.saveTomorrowFromRoutine(intentionNote) }) { Text("Simpan dari routine") }
+                            OutlinedButton(onClick = { viewModel.saveFromRoutine(intentionNote) }) { Text("Simpan dari routine") }
                         }
-                        Text("“Simpan dari routine” menyalin waktu/durasi/aksi pertama dari langkah.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("“Simpan dari routine” menyalin waktu/durasi/aksi pertama dari langkah (snapshot; edit template tidak mengubah rencana tersimpan).", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
         }
 
         item {
-            SectionCard(title = "Niat besok") {
-                val tomorrowDate = LocalDate.now().plusDays(1).toString()
-                val existing = tomorrowPlan
+            SectionCard(title = "Niat (tanggal target)") {
+                val targetDateKey = targetDate.toString()
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Tanggal: $targetDateKey", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    OutlinedButton(onClick = { viewModel.setTargetDate(java.time.LocalDate.now()) }) { Text("Hari ini") }
+                    OutlinedButton(onClick = { viewModel.setTargetDate(java.time.LocalDate.now().plusDays(1)) }) { Text("Besok") }
+                }
+                Spacer(Modifier.height(8.dp))
+                val existing = plan
                 if (existing?.intention != null) {
                     Text(
-                        "Tersimpan untuk $tomorrowDate (${existing.activities.size} aktivitas). Menyimpan lagi akan mengganti rencana besok.",
+                        "Tersimpan untuk $targetDateKey (${existing.activities.size} aktivitas). Menyimpan lagi akan mengganti rencana tanggal ini.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -211,7 +234,7 @@ fun PlanScreen(viewModel: PlanViewModel) {
                 OutlinedTextField(
                     value = tomorrowActivityTitle,
                     onValueChange = { tomorrowActivityTitle = it },
-                    label = { Text("Aktivitas besok") },
+                    label = { Text("Aktivitas rencana") },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                 )
@@ -229,10 +252,11 @@ fun PlanScreen(viewModel: PlanViewModel) {
                         enabled = tomorrowActivityTitle.trim().isNotEmpty(),
                     ) { Text("Tambah ke daftar") }
                     Button(
-                        onClick = { viewModel.saveTomorrowIntention(intentionNote, tomorrowActivities, firstActionIndex) },
+                        onClick = { viewModel.saveIntention(intentionNote, tomorrowActivities, firstActionIndex) },
                         enabled = intentionNote.trim().isNotEmpty() || tomorrowActivities.isNotEmpty(),
-                    ) { Text("Simpan niat besok") }
+                    ) { Text("Simpan niat") }
                     TextButton(onClick = { intentionNote = ""; tomorrowActivities = emptyList(); tomorrowActivityTitle = ""; firstActionIndex = 0 }) { Text("Reset form") }
+                    TextButton(onClick = { viewModel.clearPlanForTargetDate(); intentionNote = ""; tomorrowActivities = emptyList(); tomorrowActivityTitle = ""; firstActionIndex = 0 }) { Text("Hapus rencana tanggal ini") }
                 }
                 if (tomorrowActivities.isNotEmpty()) {
                     Spacer(Modifier.height(8.dp))
@@ -291,12 +315,14 @@ private fun RoutineCard(
     routine: RoutineEntity,
     selected: Boolean,
     onSelect: () -> Unit,
-    onRename: (String, String?) -> Unit,
+    onRename: (String, String?, String?) -> Unit,
+    onToggleActive: (Boolean) -> Unit,
     onDelete: () -> Unit,
 ) {
     var editing by rememberSaveable(routine.id) { mutableStateOf(false) }
     var draft by rememberSaveable(routine.id, routine.name) { mutableStateOf(routine.name) }
     var categoryDraft by rememberSaveable(routine.id, routine.category) { mutableStateOf(routine.category.orEmpty()) }
+    var daysDraft by rememberSaveable(routine.id, routine.activeDaysCsv) { mutableStateOf(routine.activeDaysCsv.orEmpty()) }
     Card(
         colors = CardDefaults.cardColors(
             containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer
@@ -313,16 +339,20 @@ private fun RoutineCard(
                         OutlinedTextField(value = draft, onValueChange = { draft = it }, label = { Text("Nama routine") }, singleLine = true)
                         Spacer(Modifier.height(8.dp))
                         OutlinedTextField(value = categoryDraft, onValueChange = { categoryDraft = it }, label = { Text("Kategori (opsional)") }, singleLine = true)
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(value = daysDraft, onValueChange = { daysDraft = it }, label = { Text("Hari aktif (opsional, MON,TUE)") }, singleLine = true)
                     } else {
                         Text(routine.name, style = MaterialTheme.typography.titleMedium)
-                        val meta = listOfNotNull(routine.category?.takeIf { it.isNotBlank() }, if (selected) "Dipilih — kelola langkah di bawah" else "Ketuk untuk kelola langkah").joinToString(" · ")
+                        val status = if (routine.isActive) "Aktif" else "Nonaktif"
+                        val meta = listOfNotNull(routine.category?.takeIf { it.isNotBlank() }, routine.activeDaysCsv?.takeIf { it.isNotBlank() }, status, if (selected) "Dipilih — kelola langkah di bawah" else "Ketuk untuk kelola langkah").joinToString(" · ")
                         Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 if (editing) {
-                    TextButton(onClick = { onRename(draft, categoryDraft); editing = false }) { Text("Simpan") }
-                    TextButton(onClick = { draft = routine.name; categoryDraft = routine.category.orEmpty(); editing = false }) { Text("Batal") }
+                    TextButton(onClick = { onRename(draft, categoryDraft, daysDraft); editing = false }) { Text("Simpan") }
+                    TextButton(onClick = { draft = routine.name; categoryDraft = routine.category.orEmpty(); daysDraft = routine.activeDaysCsv.orEmpty(); editing = false }) { Text("Batal") }
                 } else {
+                    TextButton(onClick = { onToggleActive(!routine.isActive) }) { Text(if (routine.isActive) "Nonaktifkan" else "Aktifkan") }
                     TextButton(onClick = { editing = true }) { Text("Ubah") }
                     TextButton(onClick = onDelete) { Text("Hapus") }
                 }
@@ -338,17 +368,26 @@ private fun StepRow(
     canMoveDown: Boolean,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
-    onRename: (String) -> Unit,
+    onSave: (String, String, String) -> Unit,
     onSetFirst: () -> Unit,
     onDelete: () -> Unit,
 ) {
     var editing by rememberSaveable(step.id) { mutableStateOf(false) }
     var draft by rememberSaveable(step.id, step.title) { mutableStateOf(step.title) }
+    var timeDraft by rememberSaveable(step.id, step.preferredLocalTime) { mutableStateOf(step.preferredLocalTime.orEmpty()) }
+    var durationDraft by rememberSaveable(step.id, step.durationMinutes) { mutableStateOf(step.durationMinutes?.toString().orEmpty()) }
     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
                 if (editing) {
-                    OutlinedTextField(value = draft, onValueChange = { draft = it }, label = { Text("Nama langkah") }, singleLine = true)
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        OutlinedTextField(value = draft, onValueChange = { draft = it }, label = { Text("Nama langkah") }, singleLine = true)
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(value = timeDraft, onValueChange = { timeDraft = it }, label = { Text("Waktu HH:mm") }, modifier = Modifier.weight(1f), singleLine = true)
+                            OutlinedTextField(value = durationDraft, onValueChange = { durationDraft = it.filter { c -> c.isDigit() } }, label = { Text("Durasi menit") }, modifier = Modifier.weight(1f), singleLine = true)
+                        }
+                    }
                 } else {
                     Text(step.title, style = MaterialTheme.typography.bodyLarge)
                     val meta = listOfNotNull(
@@ -360,8 +399,8 @@ private fun StepRow(
                 }
             }
             if (editing) {
-                TextButton(onClick = { onRename(draft); editing = false }) { Text("Simpan") }
-                TextButton(onClick = { draft = step.title; editing = false }) { Text("Batal") }
+                TextButton(onClick = { onSave(draft, timeDraft, durationDraft); editing = false }) { Text("Simpan") }
+                TextButton(onClick = { draft = step.title; timeDraft = step.preferredLocalTime.orEmpty(); durationDraft = step.durationMinutes?.toString().orEmpty(); editing = false }) { Text("Batal") }
             } else {
                 TextButton(onClick = { editing = true }) { Text("Ubah") }
             }

@@ -72,4 +72,7 @@ interface IntentionDao {
 
     @Query("DELETE FROM intentions")
     suspend fun deleteAllIntentions()
+
+    @Query("DELETE FROM intentions WHERE targetLocalDate = :date")
+    suspend fun deleteIntentionForDate(date: String)
 }
