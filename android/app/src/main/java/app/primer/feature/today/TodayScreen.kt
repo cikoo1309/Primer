@@ -138,6 +138,7 @@ fun TodayScreen(viewModel: TodayViewModel) {
                     onMoveUp = { viewModel.move(activity, -1) },
                     onMoveDown = { viewModel.move(activity, 1) },
                     onRename = { title -> viewModel.rename(activity, title) },
+                    onSetFirstAction = { viewModel.setFirstAction(activity) },
                     onSetStatus = { status -> viewModel.setStatus(activity, status) },
                     onDelete = { viewModel.delete(activity) },
                 )
@@ -156,6 +157,7 @@ private fun ActivityCard(
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
     onRename: (String) -> Unit,
+    onSetFirstAction: () -> Unit,
     onSetStatus: (DailyStatus) -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -173,6 +175,9 @@ private fun ActivityCard(
                         OutlinedTextField(value = draft, onValueChange = { draft = it }, label = { Text("Nama aktivitas") }, singleLine = true)
                     } else {
                         Text(activity.titleSnapshot, style = MaterialTheme.typography.titleMedium)
+                        if (activity.isFirstAction) {
+                            Text("Aksi pertama", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        }
                         Text(statusLabel(status), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
@@ -201,6 +206,7 @@ private fun ActivityCard(
             Row {
                 TextButton(onClick = onMoveUp, enabled = canMoveUp) { Text("Naik") }
                 TextButton(onClick = onMoveDown, enabled = canMoveDown) { Text("Turun") }
+                if (!activity.isFirstAction) TextButton(onClick = onSetFirstAction) { Text("Jadikan pertama") }
             }
         }
     }

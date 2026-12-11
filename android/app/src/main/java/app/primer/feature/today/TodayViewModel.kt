@@ -73,6 +73,10 @@ class TodayViewModel(
         viewModelScope.launch { repository.moveActivity(activity, delta) }
     }
 
+    fun setFirstAction(activity: DailyActivityEntity) {
+        viewModelScope.launch { repository.setFirstActivity(activity) }
+    }
+
     companion object {
         fun factory(
             repository: PrimerRepository,

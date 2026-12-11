@@ -37,10 +37,10 @@ class PlanViewModel(
         selectedRoutineId.value = routineId
     }
 
-    fun createRoutine(name: String) {
+    fun createRoutine(name: String, category: String = "") {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return
-        viewModelScope.launch { repository.createRoutine(trimmed) }
+        viewModelScope.launch { repository.createRoutine(trimmed, category) }
     }
 
     fun deleteRoutine(routine: RoutineEntity) {
@@ -50,10 +50,10 @@ class PlanViewModel(
         }
     }
 
-    fun renameRoutine(routine: RoutineEntity, name: String) {
+    fun renameRoutine(routine: RoutineEntity, name: String, category: String? = routine.category) {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return
-        viewModelScope.launch { repository.renameRoutine(routine, trimmed) }
+        viewModelScope.launch { repository.renameRoutine(routine, trimmed, category) }
     }
 
     fun addStep(routineId: String, title: String, isFirstAction: Boolean) {
@@ -78,11 +78,11 @@ class PlanViewModel(
         viewModelScope.launch { repository.moveStep(step.routineId, step.id, delta) }
     }
 
-    fun saveTomorrowIntention(note: String, titles: List<String>) {
+    fun saveTomorrowIntention(note: String, titles: List<String>, firstActionIndex: Int = 0) {
         val cleaned = titles.map { it.trim() }.filter { it.isNotEmpty() }
         if (cleaned.isEmpty() && note.trim().isEmpty()) return
         viewModelScope.launch {
-            repository.saveTomorrowIntention(LocalDate.now().plusDays(1), note, cleaned)
+            repository.saveTomorrowIntention(LocalDate.now().plusDays(1), note, cleaned, firstActionIndex)
         }
     }
 

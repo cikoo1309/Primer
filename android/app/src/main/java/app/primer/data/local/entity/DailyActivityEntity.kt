@@ -35,6 +35,7 @@ data class DailyActivityEntity(
     val titleSnapshot: String,
     val status: String,
     val position: Int,
+    val isFirstAction: Boolean = false,
     val createdAtEpochMillis: Long,
     val completedAtEpochMillis: Long?,
 )

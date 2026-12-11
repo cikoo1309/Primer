@@ -51,11 +51,12 @@ class PrimerRepository(
         }
     }
 
-    suspend fun createRoutine(name: String): RoutineEntity {
+    suspend fun createRoutine(name: String, category: String? = null): RoutineEntity {
         val now = System.currentTimeMillis()
         val routine = RoutineEntity(
             id = UUID.randomUUID().toString(),
             name = name.trim(),
+            category = category?.trim()?.ifBlank { null },
             createdAtEpochMillis = now,
         )
         routineDao.insertRoutine(routine)
@@ -64,8 +65,13 @@ class PrimerRepository(
 
     suspend fun getRoutinesOnce(): List<RoutineEntity> = routineDao.getRoutines()
 
-    suspend fun renameRoutine(routine: RoutineEntity, name: String) {
-        routineDao.updateRoutine(routine.copy(name = name.trim()))
+    suspend fun renameRoutine(routine: RoutineEntity, name: String, category: String? = routine.category) {
+        routineDao.updateRoutine(
+            routine.copy(
+                name = name.trim(),
+                category = category?.trim()?.ifBlank { null },
+            ),
+        )
     }
 
     suspend fun deleteRoutine(routine: RoutineEntity) {
@@ -123,7 +129,7 @@ class PrimerRepository(
         routineDao.updateSteps(steps.mapIndexed { i, item -> item.copy(position = i) })
     }
 
-    suspend fun saveTomorrowIntention(targetDate: LocalDate, note: String, titles: List<String>) {
+    suspend fun saveTomorrowIntention(targetDate: LocalDate, note: String, titles: List<String>, firstActionIndex: Int = 0) {
         val key = targetDate.toString()
         val now = System.currentTimeMillis()
         val cleanedTitles = titles.map { it.trim() }.filter { it.isNotEmpty() }
@@ -136,6 +142,11 @@ class PrimerRepository(
             createdAtEpochMillis = now,
             updatedAtEpochMillis = now,
         )
+        val safeFirst = when {
+            cleanedTitles.isEmpty() -> -1
+            firstActionIndex in cleanedTitles.indices -> firstActionIndex
+            else -> 0
+        }
         val activities = cleanedTitles.mapIndexed { index, title ->
             DailyActivityEntity(
                 id = UUID.randomUUID().toString(),
@@ -145,6 +156,7 @@ class PrimerRepository(
                 titleSnapshot = title,
                 status = DailyStatus.PENDING.name,
                 position = index,
+                isFirstAction = index == safeFirst,
                 createdAtEpochMillis = now,
                 completedAtEpochMillis = null,
             )
@@ -152,10 +164,15 @@ class PrimerRepository(
         intentionDao.replacePlanForDate(intention, activities)
     }
 
-    suspend fun addActivityForDate(date: LocalDate, title: String) {
+    suspend fun addActivityForDate(date: LocalDate, title: String, isFirstAction: Boolean = false) {
         val key = date.toString()
         val now = System.currentTimeMillis()
         val position = intentionDao.maxPositionForDate(key) + 1
+        val existing = intentionDao.getActivitiesForDate(key)
+        val shouldBeFirst = isFirstAction || existing.none { it.isFirstAction }
+        if (shouldBeFirst && existing.isNotEmpty()) {
+            intentionDao.updateActivities(existing.map { it.copy(isFirstAction = false) })
+        }
         intentionDao.insertActivities(
             listOf(
                 DailyActivityEntity(
@@ -166,6 +183,7 @@ class PrimerRepository(
                     titleSnapshot = title.trim(),
                     status = DailyStatus.PENDING.name,
                     position = position,
+                    isFirstAction = shouldBeFirst,
                     createdAtEpochMillis = now,
                     completedAtEpochMillis = null,
                 ),
@@ -183,7 +201,16 @@ class PrimerRepository(
         val remaining = intentionDao.getActivitiesForDate(activity.scheduledLocalDate)
             .sortedBy { it.position }
             .mapIndexed { index, item -> item.copy(position = index) }
-        if (remaining.isNotEmpty()) intentionDao.updateActivities(remaining)
+        if (remaining.isEmpty()) return
+        val hasFirst = remaining.any { it.isFirstAction }
+        val normalized = if (hasFirst) remaining else remaining.mapIndexed { i, item -> item.copy(isFirstAction = i == 0) }
+        intentionDao.updateActivities(normalized)
+    }
+
+    suspend fun setFirstActivity(activity: DailyActivityEntity) {
+        val items = intentionDao.getActivitiesForDate(activity.scheduledLocalDate)
+        if (items.isEmpty()) return
+        intentionDao.updateActivities(items.map { it.copy(isFirstAction = it.id == activity.id) })
     }
 
     suspend fun renameActivity(activity: DailyActivityEntity, title: String) {
