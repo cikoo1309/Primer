@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -64,21 +64,17 @@ fun TodayScreen(viewModel: TodayViewModel) {
                     Text("Progress", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(8.dp))
                     val progress = (state.progressPercent / 100.0).coerceIn(0.0, 1.0).toFloat()
-                    LinearProgressIndicator(
-                        progress = { progress },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                    LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(8.dp))
-                    Text(
-                        "${state.progressPercent.roundToInt()}% selesai (${state.completedCount}/${state.totalCount} aktivitas)",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        "Dihitung oleh Rust core.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
+                    Text("${state.progressPercent.roundToInt()}% selesai (${state.completedCount}/${state.totalCount} aktivitas)", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Dihitung oleh Rust core.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    if (state.nextActivityTitle != null) {
+                        Spacer(Modifier.height(8.dp))
+                        Text("Aksi berikutnya: ${state.nextActivityTitle}", style = MaterialTheme.typography.bodyMedium)
+                    } else if (state.totalCount > 0) {
+                        Spacer(Modifier.height(8.dp))
+                        Text("Semua aktivitas sudah ditangani.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         }
@@ -134,9 +130,14 @@ fun TodayScreen(viewModel: TodayViewModel) {
                 )
             }
         } else {
-            items(activities, key = { it.id }) { activity ->
+            itemsIndexed(activities, key = { _, item -> item.id }) { index, activity ->
                 ActivityCard(
                     activity = activity,
+                    canMoveUp = index > 0,
+                    canMoveDown = index < activities.lastIndex,
+                    onMoveUp = { viewModel.move(activity, -1) },
+                    onMoveDown = { viewModel.move(activity, 1) },
+                    onRename = { title -> viewModel.rename(activity, title) },
                     onSetStatus = { status -> viewModel.setStatus(activity, status) },
                     onDelete = { viewModel.delete(activity) },
                 )
@@ -150,10 +151,17 @@ fun TodayScreen(viewModel: TodayViewModel) {
 @Composable
 private fun ActivityCard(
     activity: DailyActivityEntity,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    onRename: (String) -> Unit,
     onSetStatus: (DailyStatus) -> Unit,
     onDelete: () -> Unit,
 ) {
     val status = DailyStatus.fromRaw(activity.status)
+    var editing by rememberSaveable(activity.id) { mutableStateOf(false) }
+    var draft by rememberSaveable(activity.id, activity.titleSnapshot) { mutableStateOf(activity.titleSnapshot) }
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         modifier = Modifier.fillMaxWidth(),
@@ -161,14 +169,20 @@ private fun ActivityCard(
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(activity.titleSnapshot, style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        statusLabel(status),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    if (editing) {
+                        OutlinedTextField(value = draft, onValueChange = { draft = it }, label = { Text("Nama aktivitas") }, singleLine = true)
+                    } else {
+                        Text(activity.titleSnapshot, style = MaterialTheme.typography.titleMedium)
+                        Text(statusLabel(status), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
-                TextButton(onClick = onDelete) { Text("Hapus") }
+                if (editing) {
+                    TextButton(onClick = { onRename(draft); editing = false }) { Text("Simpan") }
+                    TextButton(onClick = { draft = activity.titleSnapshot; editing = false }) { Text("Batal") }
+                } else {
+                    TextButton(onClick = { editing = true }) { Text("Ubah") }
+                    TextButton(onClick = onDelete) { Text("Hapus") }
+                }
             }
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -183,6 +197,10 @@ private fun ActivityCard(
                 if (status != DailyStatus.SKIPPED && status != DailyStatus.COMPLETED) {
                     TextButton(onClick = { onSetStatus(DailyStatus.SKIPPED) }) { Text("Lewati") }
                 }
+            }
+            Row {
+                TextButton(onClick = onMoveUp, enabled = canMoveUp) { Text("Naik") }
+                TextButton(onClick = onMoveDown, enabled = canMoveDown) { Text("Turun") }
             }
         }
     }

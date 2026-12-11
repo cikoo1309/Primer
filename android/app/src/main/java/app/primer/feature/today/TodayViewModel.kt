@@ -20,6 +20,7 @@ data class TodayUiState(
     val progressPercent: Double = 0.0,
     val completedCount: Int = 0,
     val totalCount: Int = 0,
+    val nextActivityTitle: String? = null,
 )
 
 class TodayViewModel(
@@ -30,16 +31,22 @@ class TodayViewModel(
         .map { plan ->
             val activities = plan.activities
             val completed = activities.count { it.status == DailyStatus.COMPLETED.name }
-            val total = activities.count { it.status != DailyStatus.SKIPPED.name }
+            // Skipped tetap aktivitas aktif (bukan completed) sesuai semantik Rust/core.
+            val totalActive = activities.size
             val progress = rustCoreGateway.calculateDailyProgress(
                 completed = completed.toUInt(),
-                total = total.toUInt(),
+                total = totalActive.toUInt(),
             )
+            val next = activities.firstOrNull {
+                val s = DailyStatus.fromRaw(it.status)
+                s == DailyStatus.PENDING || s == DailyStatus.IN_PROGRESS
+            }?.titleSnapshot
             TodayUiState(
                 plan = plan,
                 progressPercent = progress,
                 completedCount = completed,
-                totalCount = activities.size,
+                totalCount = totalActive,
+                nextActivityTitle = next,
             )
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayUiState())
@@ -56,6 +63,14 @@ class TodayViewModel(
 
     fun delete(activity: DailyActivityEntity) {
         viewModelScope.launch { repository.deleteActivity(activity) }
+    }
+
+    fun rename(activity: DailyActivityEntity, title: String) {
+        viewModelScope.launch { repository.renameActivity(activity, title) }
+    }
+
+    fun move(activity: DailyActivityEntity, delta: Int) {
+        viewModelScope.launch { repository.moveActivity(activity, delta) }
     }
 
     companion object {

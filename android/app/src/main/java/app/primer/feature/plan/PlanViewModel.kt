@@ -50,6 +50,12 @@ class PlanViewModel(
         }
     }
 
+    fun renameRoutine(routine: RoutineEntity, name: String) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch { repository.renameRoutine(routine, trimmed) }
+    }
+
     fun addStep(routineId: String, title: String, isFirstAction: Boolean) {
         val trimmed = title.trim()
         if (trimmed.isEmpty()) return
@@ -62,6 +68,14 @@ class PlanViewModel(
 
     fun setFirstAction(routineId: String, stepId: String) {
         viewModelScope.launch { repository.setFirstAction(routineId, stepId) }
+    }
+
+    fun renameStep(step: RoutineStepEntity, title: String) {
+        viewModelScope.launch { repository.renameStep(step, title) }
+    }
+
+    fun moveStep(step: RoutineStepEntity, delta: Int) {
+        viewModelScope.launch { repository.moveStep(step.routineId, step.id, delta) }
     }
 
     fun saveTomorrowIntention(note: String, titles: List<String>) {

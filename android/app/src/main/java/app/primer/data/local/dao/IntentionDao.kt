@@ -36,6 +36,9 @@ interface IntentionDao {
     @Update
     suspend fun updateActivity(activity: DailyActivityEntity)
 
+    @Update
+    suspend fun updateActivities(activities: List<DailyActivityEntity>)
+
     @Query("DELETE FROM daily_activities WHERE id = :activityId")
     suspend fun deleteActivity(activityId: String)
 
@@ -63,4 +66,10 @@ interface IntentionDao {
 
     @Query("DELETE FROM daily_activities WHERE scheduledLocalDate = :date")
     suspend fun deleteActivitiesForDate(date: String)
+
+    @Query("DELETE FROM daily_activities")
+    suspend fun deleteAllActivities()
+
+    @Query("DELETE FROM intentions")
+    suspend fun deleteAllIntentions()
 }

@@ -91,8 +91,13 @@ class PrimerRepository(
         val routineId = step.routineId
         routineDao.deleteStep(step.id)
         val remaining = routineDao.getSteps(routineId)
-        if (step.isFirstAction && remaining.isNotEmpty()) {
-            routineDao.setFirstAction(routineId, remaining.first().id)
+        if (remaining.isEmpty()) return
+        val reindexed = remaining.sortedBy { it.position }.mapIndexed { index, item ->
+            item.copy(position = index)
+        }
+        routineDao.updateSteps(reindexed)
+        if (step.isFirstAction) {
+            routineDao.setFirstAction(routineId, reindexed.first().id)
         }
     }
 
@@ -100,23 +105,42 @@ class PrimerRepository(
         routineDao.setFirstAction(routineId, stepId)
     }
 
+    suspend fun renameStep(step: RoutineStepEntity, title: String) {
+        val trimmed = title.trim()
+        if (trimmed.isEmpty()) return
+        routineDao.updateStep(step.copy(title = trimmed))
+    }
+
+    suspend fun moveStep(routineId: String, stepId: String, delta: Int) {
+        val steps = routineDao.getSteps(routineId).sortedBy { it.position }.toMutableList()
+        val index = steps.indexOfFirst { it.id == stepId }
+        val target = index + delta
+        if (index < 0 || target !in steps.indices) return
+        val moved = steps.removeAt(index)
+        steps.add(target, moved)
+        routineDao.updateSteps(steps.mapIndexed { i, item -> item.copy(position = i) })
+    }
+
     suspend fun saveTomorrowIntention(targetDate: LocalDate, note: String, titles: List<String>) {
         val key = targetDate.toString()
         val now = System.currentTimeMillis()
+        val cleanedTitles = titles.map { it.trim() }.filter { it.isNotEmpty() }
+        val cleanedNote = note.trim().ifBlank { null }
+        if (cleanedTitles.isEmpty() && cleanedNote == null) return
         val intention = IntentionEntity(
             id = UUID.randomUUID().toString(),
             targetLocalDate = key,
-            note = note.trim().ifBlank { null },
+            note = cleanedNote,
             createdAtEpochMillis = now,
             updatedAtEpochMillis = now,
         )
-        val activities = titles.mapIndexed { index, title ->
+        val activities = cleanedTitles.mapIndexed { index, title ->
             DailyActivityEntity(
                 id = UUID.randomUUID().toString(),
                 intentionId = intention.id,
                 routineStepId = null,
                 scheduledLocalDate = key,
-                titleSnapshot = title.trim(),
+                titleSnapshot = title,
                 status = DailyStatus.PENDING.name,
                 position = index,
                 createdAtEpochMillis = now,
@@ -154,7 +178,34 @@ class PrimerRepository(
 
     suspend fun deleteActivity(activity: DailyActivityEntity) {
         intentionDao.deleteActivity(activity.id)
+        val remaining = intentionDao.getActivitiesForDate(activity.scheduledLocalDate)
+            .sortedBy { it.position }
+            .mapIndexed { index, item -> item.copy(position = index) }
+        if (remaining.isNotEmpty()) intentionDao.updateActivities(remaining)
+    }
+
+    suspend fun renameActivity(activity: DailyActivityEntity, title: String) {
+        val trimmed = title.trim()
+        if (trimmed.isEmpty()) return
+        intentionDao.updateActivity(activity.copy(titleSnapshot = trimmed))
+    }
+
+    suspend fun moveActivity(activity: DailyActivityEntity, delta: Int) {
+        val items = intentionDao.getActivitiesForDate(activity.scheduledLocalDate).sortedBy { it.position }.toMutableList()
+        val index = items.indexOfFirst { it.id == activity.id }
+        val target = index + delta
+        if (index < 0 || target !in items.indices) return
+        val moved = items.removeAt(index)
+        items.add(target, moved)
+        intentionDao.updateActivities(items.mapIndexed { i, item -> item.copy(position = i) })
     }
 
     suspend fun getSteps(routineId: String): List<RoutineStepEntity> = routineDao.getSteps(routineId)
+
+    suspend fun clearAllLocalData() {
+        intentionDao.deleteAllActivities()
+        intentionDao.deleteAllIntentions()
+        routineDao.deleteAllSteps()
+        routineDao.deleteAllRoutines()
+    }
 }

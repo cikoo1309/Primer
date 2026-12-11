@@ -23,6 +23,8 @@ import app.primer.feature.plan.PlanViewModel
 import app.primer.feature.settings.SettingsScreen
 import app.primer.feature.today.TodayScreen
 import app.primer.feature.today.TodayViewModel
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 
 @Composable
 fun PrimerMainScaffold(
@@ -74,7 +76,10 @@ fun PrimerMainScaffold(
                 PlanScreen(viewModel = vm)
             }
             composable(Destination.Insights.route) { InsightsScreen() }
-            composable(Destination.Settings.route) { SettingsScreen() }
+            composable(Destination.Settings.route) {
+                val scope = rememberCoroutineScope()
+                SettingsScreen(onClearLocalData = { scope.launch { repository.clearAllLocalData() } })
+            }
         }
     }
 }

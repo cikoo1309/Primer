@@ -13,7 +13,7 @@ class AppContainer(context: Context) {
 
     val database: PrimerDatabase by lazy {
         Room.databaseBuilder(appContext, PrimerDatabase::class.java, "primer.db")
-            .fallbackToDestructiveMigration()
+            .fallbackToDestructiveMigration(dropAllTables = true)
             .build()
     }
 

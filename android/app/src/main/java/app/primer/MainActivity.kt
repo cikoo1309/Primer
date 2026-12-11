@@ -14,14 +14,19 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        val repository = (application as PrimerApplication).container.userPreferencesRepository
+        val container = (application as PrimerApplication).container
+        val userPreferencesRepository = container.userPreferencesRepository
 
         setContent {
             PrimerTheme {
                 val onboardingViewModel: OnboardingViewModel = viewModel(
-                    factory = OnboardingViewModel.factory(repository),
+                    factory = OnboardingViewModel.factory(userPreferencesRepository),
                 )
-                PrimerApp(onboardingViewModel = onboardingViewModel)
+                PrimerApp(
+                    onboardingViewModel = onboardingViewModel,
+                    repository = container.repository,
+                    rustCoreGateway = container.rustCoreGateway,
+                )
             }
         }
     }

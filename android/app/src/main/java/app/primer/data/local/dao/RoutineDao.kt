@@ -37,6 +37,9 @@ interface RoutineDao {
     @Update
     suspend fun updateStep(step: RoutineStepEntity)
 
+    @Update
+    suspend fun updateSteps(steps: List<RoutineStepEntity>)
+
     @Query("DELETE FROM routine_steps WHERE id = :stepId")
     suspend fun deleteStep(stepId: String)
 
@@ -54,4 +57,10 @@ interface RoutineDao {
         clearFirstAction(routineId)
         markFirstAction(stepId)
     }
+
+    @Query("DELETE FROM routine_steps")
+    suspend fun deleteAllSteps()
+
+    @Query("DELETE FROM routines")
+    suspend fun deleteAllRoutines()
 }

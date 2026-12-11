@@ -3,18 +3,27 @@ package app.primer.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.primer.data.repository.PrimerRepository
+import app.primer.data.rust.RustCoreGateway
 import app.primer.feature.onboarding.OnboardingScreen
 import app.primer.feature.onboarding.OnboardingViewModel
 import app.primer.navigation.PrimerMainScaffold
 import app.primer.ui.components.LoadingScreen
 
 @Composable
-fun PrimerApp(onboardingViewModel: OnboardingViewModel) {
+fun PrimerApp(
+    onboardingViewModel: OnboardingViewModel,
+    repository: PrimerRepository,
+    rustCoreGateway: RustCoreGateway,
+) {
     val onboardingCompleted by onboardingViewModel.onboardingCompleted.collectAsStateWithLifecycle()
 
     when (onboardingCompleted) {
         null -> LoadingScreen()
         false -> OnboardingScreen(onFinish = onboardingViewModel::completeOnboarding)
-        true -> PrimerMainScaffold()
+        true -> PrimerMainScaffold(
+            repository = repository,
+            rustCoreGateway = rustCoreGateway,
+        )
     }
 }

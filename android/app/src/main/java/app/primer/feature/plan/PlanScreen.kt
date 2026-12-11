@@ -91,6 +91,7 @@ fun PlanScreen(viewModel: PlanViewModel) {
                 routine = routine,
                 selected = selected,
                 onSelect = { viewModel.selectRoutine(if (selected) null else routine.id) },
+                onRename = { name -> viewModel.renameRoutine(routine, name) },
                 onDelete = { viewModel.deleteRoutine(routine) },
             )
         }
@@ -123,9 +124,14 @@ fun PlanScreen(viewModel: PlanViewModel) {
                     if (selectedSteps.isEmpty()) {
                         Text("Belum ada langkah.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } else {
-                        selectedSteps.forEach { step ->
+                        selectedSteps.forEachIndexed { index, step ->
                             StepRow(
                                 step = step,
+                                canMoveUp = index > 0,
+                                canMoveDown = index < selectedSteps.lastIndex,
+                                onMoveUp = { viewModel.moveStep(step, -1) },
+                                onMoveDown = { viewModel.moveStep(step, 1) },
+                                onRename = { title -> viewModel.renameStep(step, title) },
                                 onSetFirst = { viewModel.setFirstAction(step.routineId, step.id) },
                                 onDelete = { viewModel.deleteStep(step) },
                             )
@@ -225,8 +231,11 @@ private fun RoutineCard(
     routine: RoutineEntity,
     selected: Boolean,
     onSelect: () -> Unit,
+    onRename: (String) -> Unit,
     onDelete: () -> Unit,
 ) {
+    var editing by rememberSaveable(routine.id) { mutableStateOf(false) }
+    var draft by rememberSaveable(routine.id, routine.name) { mutableStateOf(routine.name) }
     Card(
         colors = CardDefaults.cardColors(
             containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer
@@ -236,19 +245,24 @@ private fun RoutineCard(
             .fillMaxWidth()
             .clickable(onClick = onSelect),
     ) {
-        Row(
-            modifier = Modifier.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(routine.name, style = MaterialTheme.typography.titleMedium)
-                Text(
-                    if (selected) "Dipilih — kelola langkah di bawah" else "Ketuk untuk kelola langkah",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    if (editing) {
+                        OutlinedTextField(value = draft, onValueChange = { draft = it }, label = { Text("Nama routine") }, singleLine = true)
+                    } else {
+                        Text(routine.name, style = MaterialTheme.typography.titleMedium)
+                        Text(if (selected) "Dipilih — kelola langkah di bawah" else "Ketuk untuk kelola langkah", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                if (editing) {
+                    TextButton(onClick = { onRename(draft); editing = false }) { Text("Simpan") }
+                    TextButton(onClick = { draft = routine.name; editing = false }) { Text("Batal") }
+                } else {
+                    TextButton(onClick = { editing = true }) { Text("Ubah") }
+                    TextButton(onClick = onDelete) { Text("Hapus") }
+                }
             }
-            TextButton(onClick = onDelete) { Text("Hapus") }
         }
     }
 }
@@ -256,28 +270,38 @@ private fun RoutineCard(
 @Composable
 private fun StepRow(
     step: RoutineStepEntity,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    onRename: (String) -> Unit,
     onSetFirst: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(step.title, style = MaterialTheme.typography.bodyLarge)
-            if (step.isFirstAction) {
-                Text(
-                    "Aksi pertama",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                )
+    var editing by rememberSaveable(step.id) { mutableStateOf(false) }
+    var draft by rememberSaveable(step.id, step.title) { mutableStateOf(step.title) }
+    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                if (editing) {
+                    OutlinedTextField(value = draft, onValueChange = { draft = it }, label = { Text("Nama langkah") }, singleLine = true)
+                } else {
+                    Text(step.title, style = MaterialTheme.typography.bodyLarge)
+                    if (step.isFirstAction) Text("Aksi pertama", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                }
+            }
+            if (editing) {
+                TextButton(onClick = { onRename(draft); editing = false }) { Text("Simpan") }
+                TextButton(onClick = { draft = step.title; editing = false }) { Text("Batal") }
+            } else {
+                TextButton(onClick = { editing = true }) { Text("Ubah") }
             }
         }
-        if (!step.isFirstAction) {
-            TextButton(onClick = onSetFirst) { Text("Jadikan pertama") }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onMoveUp, enabled = canMoveUp) { Text("Naik") }
+            TextButton(onClick = onMoveDown, enabled = canMoveDown) { Text("Turun") }
+            if (!step.isFirstAction) TextButton(onClick = onSetFirst) { Text("Jadikan pertama") }
+            TextButton(onClick = onDelete) { Text("Hapus") }
         }
-        TextButton(onClick = onDelete) { Text("Hapus") }
     }
 }
