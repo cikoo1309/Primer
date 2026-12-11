@@ -51,16 +51,18 @@ class PrimerRepository(
         }
     }
 
-    suspend fun createRoutine(name: String) {
+    suspend fun createRoutine(name: String): RoutineEntity {
         val now = System.currentTimeMillis()
-        routineDao.insertRoutine(
-            RoutineEntity(
-                id = UUID.randomUUID().toString(),
-                name = name.trim(),
-                createdAtEpochMillis = now,
-            ),
+        val routine = RoutineEntity(
+            id = UUID.randomUUID().toString(),
+            name = name.trim(),
+            createdAtEpochMillis = now,
         )
+        routineDao.insertRoutine(routine)
+        return routine
     }
+
+    suspend fun getRoutinesOnce(): List<RoutineEntity> = routineDao.getRoutines()
 
     suspend fun renameRoutine(routine: RoutineEntity, name: String) {
         routineDao.updateRoutine(routine.copy(name = name.trim()))

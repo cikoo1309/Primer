@@ -16,6 +16,9 @@ interface RoutineDao {
     @Query("SELECT * FROM routines WHERE isArchived = 0 ORDER BY createdAtEpochMillis DESC")
     fun observeRoutines(): Flow<List<RoutineEntity>>
 
+    @Query("SELECT * FROM routines WHERE isArchived = 0 ORDER BY createdAtEpochMillis DESC")
+    suspend fun getRoutines(): List<RoutineEntity>
+
     @Query("SELECT * FROM routine_steps WHERE routineId = :routineId ORDER BY position ASC")
     fun observeSteps(routineId: String): Flow<List<RoutineStepEntity>>
 

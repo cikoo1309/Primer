@@ -20,7 +20,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             PrimerTheme {
                 val onboardingViewModel: OnboardingViewModel = viewModel(
-                    factory = OnboardingViewModel.factory(userPreferencesRepository),
+                    factory = OnboardingViewModel.factory(userPreferencesRepository, container.repository),
                 )
                 PrimerApp(
                     onboardingViewModel = onboardingViewModel,

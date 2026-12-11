@@ -20,7 +20,11 @@ fun PrimerApp(
 
     when (onboardingCompleted) {
         null -> LoadingScreen()
-        false -> OnboardingScreen(onFinish = onboardingViewModel::completeOnboarding)
+        false -> OnboardingScreen(
+            onSaveWakeWindow = onboardingViewModel::saveWakeWindow,
+            onCreateStarterRoutine = onboardingViewModel::createStarterRoutine,
+            onFinish = onboardingViewModel::completeOnboarding,
+        )
         true -> PrimerMainScaffold(
             repository = repository,
             rustCoreGateway = rustCoreGateway,
