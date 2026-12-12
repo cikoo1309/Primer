@@ -25,13 +25,19 @@ if [[ -z "$ndk_dir" ]]; then
   local_props="$REPO_ROOT/android/local.properties"
   sdk_dir=""
   if [[ -f "$local_props" ]]; then
-    sdk_dir="$(sed -n 's/^sdk\.dir=//p' "$local_props" | tr -d '\r')"
+    sdk_dir="$(sed -n 's/^sdk\.dir=//p' "$local_props" | tr -d '\r' | sed 's/\\\\:/:/g; s/\\:/:/g')"
   fi
   if [[ -z "$sdk_dir" ]]; then
     sdk_dir="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
   fi
-  if [[ -n "$sdk_dir" && -d "$sdk_dir/ndk" ]]; then
-    ndk_dir="$(find "$sdk_dir/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+  if [[ -n "$sdk_dir" ]]; then
+    # Convert Windows path (C:/...) to MSYS path (/c/...) when running under Git Bash.
+    if command -v cygpath >/dev/null 2>&1; then
+      sdk_dir="$(cygpath -u "$sdk_dir" 2>/dev/null || echo "$sdk_dir")"
+    fi
+    if [[ -d "$sdk_dir/ndk" ]]; then
+      ndk_dir="$(find "$sdk_dir/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+    fi
   fi
 fi
 
