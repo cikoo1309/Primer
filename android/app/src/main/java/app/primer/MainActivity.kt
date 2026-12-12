@@ -14,17 +14,23 @@ import app.primer.ui.theme.PrimerTheme
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    private var screenOnReceiver: app.primer.notification.ScreenOnReceiver? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
         val container = (application as PrimerApplication).container
         val userPreferencesRepository = container.userPreferencesRepository
-        ReminderChannels.ensureCreated(this)
         lifecycleScope.launch {
             val prefs = userPreferencesRepository.reminderPreferencesOnce()
+            ReminderChannels.ensureCreated(this@MainActivity, prefs.soundUri)
             ReminderScheduler.scheduleMorning(this@MainActivity, prefs.wakeWindow, prefs.remindersEnabled)
         }
+        screenOnReceiver = app.primer.notification.ScreenOnReceiver.register(
+            this,
+            app.primer.notification.ScreenOnReceiver { app.primer.notification.triggerReminderEvaluation(this@MainActivity) },
+        )
 
         setContent {
             PrimerTheme {
@@ -39,5 +45,11 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    override fun onDestroy() {
+        screenOnReceiver?.let { runCatching { unregisterReceiver(it) } }
+        screenOnReceiver = null
+        super.onDestroy()
     }
 }

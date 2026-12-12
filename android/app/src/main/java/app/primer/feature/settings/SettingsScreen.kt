@@ -101,12 +101,51 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                 }
                 context.startActivity(i)
             }) { Text("Pengaturan notifikasi") }
+            OutlinedButton(onClick = {
+                context.startActivity(Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS))
+            }) { Text("Akses penggunaan (opsional)") }
         }
+        val usageAccess = app.primer.notification.WakeDetection.hasUsageAccess(context)
+        Text(
+            if (usageAccess) "Usage Access: aktif (hanya cek sinyal interaktif; tidak membaca konten/nama aplikasi lain)." else "Usage Access: nonaktif. Smart wake detection opsional; pengingat terjadwal tetap jalan.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Spacer(Modifier.height(8.dp))
         val followUps = prefs?.followUpsEnabled ?: false
         Row {
             Text("Follow-up terbatas (maks 2)", modifier = Modifier.weight(1f))
             Switch(checked = followUps, onCheckedChange = { viewModel.setFollowUpsEnabled(it) })
+        }
+        Spacer(Modifier.height(8.dp))
+        val soundUri = prefs?.soundUri
+        val soundLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            val picked = if (Build.VERSION.SDK_INT >= 33) {
+                result.data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI, Uri::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                result.data?.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+            }
+            if (result.resultCode == android.app.Activity.RESULT_OK) {
+                val newUri = picked?.toString()
+                viewModel.setSoundUri(newUri)
+                ReminderChannels.recreateForSound(context, newUri)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = {
+                val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
+                    putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_NOTIFICATION)
+                    putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+                    putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
+                    putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, soundUri?.let { Uri.parse(it) })
+                    putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Pilih suara pengingat")
+                }
+                soundLauncher.launch(intent)
+            }) { Text(if (soundUri == null) "Pilih suara" else "Ganti suara") }
+            if (soundUri != null) {
+                OutlinedButton(onClick = { viewModel.setSoundUri(null); ReminderChannels.recreateForSound(context, null) }) { Text("Suara default") }
+            }
         }
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
