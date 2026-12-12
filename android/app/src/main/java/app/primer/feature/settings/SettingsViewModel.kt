@@ -30,7 +30,10 @@ class SettingsViewModel(
     }
 
     fun clearLocalData() {
-        viewModelScope.launch { primerRepository.clearAllLocalData() }
+        viewModelScope.launch {
+            primerRepository.clearAllLocalData()
+            preferencesRepository.clearAll()
+        }
     }
 
     companion object {

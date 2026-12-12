@@ -4,7 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import app.primer.data.preferences.UserPreferencesRepository
-import app.primer.data.preferences.WakeWindowPreferences
 import app.primer.data.repository.PrimerRepository
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow

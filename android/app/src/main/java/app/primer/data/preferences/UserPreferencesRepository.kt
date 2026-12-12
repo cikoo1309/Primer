@@ -66,6 +66,10 @@ class UserPreferencesRepository(
         }
     }
 
+    suspend fun clearAll() {
+        dataStore.edit { it.clear() }
+    }
+
     private companion object {
         val KeyOnboardingCompleted = booleanPreferencesKey("onboarding_completed")
         val KeyRemindersEnabled = booleanPreferencesKey("reminders_enabled")
