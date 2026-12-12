@@ -25,6 +25,7 @@ data class WakeWindowPreferences(
 data class ReminderPreferences(
     val remindersEnabled: Boolean = true,
     val wakeWindow: WakeWindowPreferences = WakeWindowPreferences(),
+    val snoozeUntilEpochMillis: Long = 0L,
 )
 
 class UserPreferencesRepository(
@@ -46,6 +47,7 @@ class UserPreferencesRepository(
             endHour = this[KeyWakeEndHour] ?: 9,
             endMinute = this[KeyWakeEndMinute] ?: 0,
         ),
+        snoozeUntilEpochMillis = this[KeySnoozeUntilEpochMillis] ?: 0L,
     )
 
     suspend fun setOnboardingCompleted(completed: Boolean) {
@@ -69,6 +71,12 @@ class UserPreferencesRepository(
         }
     }
 
+    suspend fun setSnoozeUntil(epochMillis: Long) {
+        dataStore.edit { preferences ->
+            preferences[KeySnoozeUntilEpochMillis] = epochMillis
+        }
+    }
+
     suspend fun clearAll() {
         dataStore.edit { it.clear() }
     }
@@ -80,5 +88,6 @@ class UserPreferencesRepository(
         val KeyWakeStartMinute = intPreferencesKey("wake_window_start_minute")
         val KeyWakeEndHour = intPreferencesKey("wake_window_end_hour")
         val KeyWakeEndMinute = intPreferencesKey("wake_window_end_minute")
+        val KeySnoozeUntilEpochMillis = androidx.datastore.preferences.core.longPreferencesKey("snooze_until_epoch_millis")
     }
 }

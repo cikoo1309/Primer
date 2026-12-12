@@ -13,12 +13,14 @@ import java.time.ZoneId
 
 object ReminderScheduler {
     private const val REQUEST_MORNING = 2001
+    private const val REQUEST_SNOOZE = 2002
 
     fun scheduleMorning(context: Context, wakeWindow: WakeWindowPreferences, enabled: Boolean) {
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val pi = pendingIntent(context)
+        val pi = pendingIntent(context, ReminderReceiver.ACTION_MORNING_REMINDER, REQUEST_MORNING)
         if (!enabled) {
             am.cancel(pi)
+            cancelSnooze(context)
             return
         }
         val now = LocalDateTime.now()
@@ -27,8 +29,31 @@ object ReminderScheduler {
             LocalTime.of(wakeWindow.startHour.coerceIn(0, 23), wakeWindow.startMinute.coerceIn(0, 59)),
         )
         if (!target.isAfter(now)) target = target.plusDays(1)
-        val triggerAt = target.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        setAlarm(am, target.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(), pi)
+    }
 
+    fun scheduleSnooze(context: Context, triggerAtEpochMillis: Long) {
+        val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val pi = pendingIntent(context, ReminderReceiver.ACTION_SNOOZE_FIRE, REQUEST_SNOOZE)
+        setAlarm(am, triggerAtEpochMillis, pi)
+    }
+
+    fun cancelMorning(context: Context) {
+        val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        am.cancel(pendingIntent(context, ReminderReceiver.ACTION_MORNING_REMINDER, REQUEST_MORNING))
+    }
+
+    fun cancelSnooze(context: Context) {
+        val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        am.cancel(pendingIntent(context, ReminderReceiver.ACTION_SNOOZE_FIRE, REQUEST_SNOOZE))
+    }
+
+    fun cancelAll(context: Context) {
+        cancelMorning(context)
+        cancelSnooze(context)
+    }
+
+    private fun setAlarm(am: AlarmManager, triggerAt: Long, pi: PendingIntent) {
         val canExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) am.canScheduleExactAlarms() else true
         if (canExact) {
             try {
@@ -41,16 +66,9 @@ object ReminderScheduler {
         am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
     }
 
-    fun cancelMorning(context: Context) {
-        val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        am.cancel(pendingIntent(context))
-    }
-
-    private fun pendingIntent(context: Context): PendingIntent {
-        val intent = Intent(context, ReminderReceiver::class.java).apply {
-            action = ReminderReceiver.ACTION_MORNING_REMINDER
-        }
+    private fun pendingIntent(context: Context, action: String, requestCode: Int): PendingIntent {
+        val intent = Intent(context, ReminderReceiver::class.java).apply { this.action = action }
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        return PendingIntent.getBroadcast(context, REQUEST_MORNING, intent, flags)
+        return PendingIntent.getBroadcast(context, requestCode, intent, flags)
     }
 }
