@@ -51,6 +51,14 @@ class PrimerRepository(
         }
     }
 
+    suspend fun getPlanOnce(date: LocalDate): TodayPlan {
+        val key = date.toString()
+        return TodayPlan(
+            intention = intentionDao.getIntentionForDate(key),
+            activities = intentionDao.getActivitiesForDate(key),
+        )
+    }
+
     suspend fun createRoutine(name: String, category: String? = null, activeDaysCsv: String? = null): RoutineEntity {
         val now = System.currentTimeMillis()
         val routine = RoutineEntity(
@@ -99,7 +107,7 @@ class PrimerRepository(
             title = title.trim(),
             position = position,
             isFirstAction = false,
-            preferredLocalTime = preferredLocalTime?.trim()?.ifBlank { null },
+            preferredLocalTime = normalizeLocalTimeInput(preferredLocalTime),
             durationMinutes = durationMinutes?.takeIf { it > 0 },
         )
         routineDao.insertStep(step)
@@ -290,6 +298,23 @@ class PrimerRepository(
         intentionDao.updateActivity(activity.copy(titleSnapshot = trimmed))
     }
 
+    suspend fun updateActivityDetails(
+        activity: DailyActivityEntity,
+        title: String,
+        scheduledLocalTime: String?,
+        durationMinutes: Int?,
+    ) {
+        val trimmed = title.trim()
+        if (trimmed.isEmpty()) return
+        intentionDao.updateActivity(
+            activity.copy(
+                titleSnapshot = trimmed,
+                scheduledLocalTime = normalizeLocalTimeInput(scheduledLocalTime),
+                durationMinutes = durationMinutes?.takeIf { it > 0 },
+            ),
+        )
+    }
+
     suspend fun moveActivity(activity: DailyActivityEntity, delta: Int) {
         val items = intentionDao.getActivitiesForDate(activity.scheduledLocalDate).sortedBy { it.position }.toMutableList()
         val index = items.indexOfFirst { it.id == activity.id }
@@ -303,7 +328,11 @@ class PrimerRepository(
     suspend fun restoreActivity(activity: DailyActivityEntity) {
         val existing = intentionDao.getActivitiesForDate(activity.scheduledLocalDate)
         val position = (existing.maxOfOrNull { it.position } ?: -1) + 1
-        intentionDao.insertActivities(listOf(activity.copy(position = position)))
+        val makeFirst = activity.isFirstAction || existing.isEmpty()
+        if (makeFirst && existing.isNotEmpty()) {
+            intentionDao.updateActivities(existing.map { it.copy(isFirstAction = false) })
+        }
+        intentionDao.insertActivities(listOf(activity.copy(position = position, isFirstAction = makeFirst)))
     }
 
     suspend fun getSteps(routineId: String): List<RoutineStepEntity> = routineDao.getSteps(routineId)

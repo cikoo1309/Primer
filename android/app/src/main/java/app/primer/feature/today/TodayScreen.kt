@@ -145,7 +145,7 @@ fun TodayScreen(viewModel: TodayViewModel) {
                     canMoveDown = index < activities.lastIndex,
                     onMoveUp = { viewModel.move(activity, -1) },
                     onMoveDown = { viewModel.move(activity, 1) },
-                    onRename = { title: String -> viewModel.rename(activity, title) },
+                    onSave = { title, time, duration -> viewModel.updateDetails(activity, title, time, duration) },
                     onSetFirstAction = { viewModel.setFirstAction(activity) },
                     onSetStatus = { status: DailyStatus -> viewModel.setStatus(activity, status) },
                     onDelete = {
@@ -171,7 +171,7 @@ private fun ActivityCard(
     canMoveDown: Boolean,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
-    onRename: (String) -> Unit,
+    onSave: (String, String, String) -> Unit,
     onSetFirstAction: () -> Unit,
     onSetStatus: (DailyStatus) -> Unit,
     onDelete: () -> Unit,
@@ -179,6 +179,9 @@ private fun ActivityCard(
     val status = DailyStatus.fromRaw(activity.status)
     var editing by androidx.compose.runtime.saveable.rememberSaveable(activity.id) { androidx.compose.runtime.mutableStateOf(false) }
     var draft by androidx.compose.runtime.saveable.rememberSaveable(activity.id, activity.titleSnapshot) { androidx.compose.runtime.mutableStateOf(activity.titleSnapshot) }
+    var timeDraft by androidx.compose.runtime.saveable.rememberSaveable(activity.id, activity.scheduledLocalTime) { androidx.compose.runtime.mutableStateOf(activity.scheduledLocalTime.orEmpty()) }
+    var durationDraft by androidx.compose.runtime.saveable.rememberSaveable(activity.id, activity.durationMinutes) { androidx.compose.runtime.mutableStateOf(activity.durationMinutes?.toString().orEmpty()) }
+    val timeValid = timeDraft.isBlank() || app.primer.data.repository.isValidLocalTimeInput(timeDraft)
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         modifier = Modifier.fillMaxWidth(),
@@ -188,6 +191,25 @@ private fun ActivityCard(
                 Column(modifier = Modifier.weight(1f)) {
                     if (editing) {
                         OutlinedTextField(value = draft, onValueChange = { draft = it }, label = { Text("Nama aktivitas") }, singleLine = true)
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = timeDraft,
+                                onValueChange = { timeDraft = it },
+                                label = { Text("Waktu HH:mm") },
+                                modifier = Modifier.weight(1f),
+                                singleLine = true,
+                                isError = !timeValid,
+                                supportingText = { if (!timeValid) Text("Format HH:mm") },
+                            )
+                            OutlinedTextField(
+                                value = durationDraft,
+                                onValueChange = { durationDraft = it.filter { c -> c.isDigit() } },
+                                label = { Text("Durasi menit") },
+                                modifier = Modifier.weight(1f),
+                                singleLine = true,
+                            )
+                        }
                     } else {
                         Text(activity.titleSnapshot, style = MaterialTheme.typography.titleMedium)
                         val meta = listOfNotNull(
@@ -200,8 +222,8 @@ private fun ActivityCard(
                     }
                 }
                 if (editing) {
-                    TextButton(onClick = { onRename(draft); editing = false }) { Text("Simpan") }
-                    TextButton(onClick = { draft = activity.titleSnapshot; editing = false }) { Text("Batal") }
+                    TextButton(onClick = { if (timeValid) { onSave(draft, timeDraft, durationDraft); editing = false } }) { Text("Simpan") }
+                    TextButton(onClick = { draft = activity.titleSnapshot; timeDraft = activity.scheduledLocalTime.orEmpty(); durationDraft = activity.durationMinutes?.toString().orEmpty(); editing = false }) { Text("Batal") }
                 } else {
                     TextButton(onClick = { editing = true }) { Text("Ubah") }
                     TextButton(onClick = onDelete) { Text("Hapus") }

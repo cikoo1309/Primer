@@ -79,6 +79,11 @@ class TodayViewModel(
         viewModelScope.launch { repository.renameActivity(activity, title) }
     }
 
+    fun updateDetails(activity: DailyActivityEntity, title: String, time: String, duration: String) {
+        val minutes = duration.trim().toIntOrNull()
+        viewModelScope.launch { repository.updateActivityDetails(activity, title, time, minutes) }
+    }
+
     fun move(activity: DailyActivityEntity, delta: Int) {
         viewModelScope.launch { repository.moveActivity(activity, delta) }
     }

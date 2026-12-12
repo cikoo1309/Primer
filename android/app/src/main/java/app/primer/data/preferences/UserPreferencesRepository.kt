@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 val Context.userPreferencesDataStore: DataStore<Preferences> by preferencesDataStore(
@@ -33,17 +34,19 @@ class UserPreferencesRepository(
         preferences[KeyOnboardingCompleted] ?: false
     }
 
-    val reminderPreferences: Flow<ReminderPreferences> = dataStore.data.map { preferences ->
-        ReminderPreferences(
-            remindersEnabled = preferences[KeyRemindersEnabled] ?: true,
-            wakeWindow = WakeWindowPreferences(
-                startHour = preferences[KeyWakeStartHour] ?: 5,
-                startMinute = preferences[KeyWakeStartMinute] ?: 0,
-                endHour = preferences[KeyWakeEndHour] ?: 9,
-                endMinute = preferences[KeyWakeEndMinute] ?: 0,
-            ),
-        )
-    }
+    val reminderPreferences: Flow<ReminderPreferences> = dataStore.data.map { it.toReminderPreferences() }
+
+    suspend fun reminderPreferencesOnce(): ReminderPreferences = dataStore.data.first().toReminderPreferences()
+
+    private fun Preferences.toReminderPreferences(): ReminderPreferences = ReminderPreferences(
+        remindersEnabled = this[KeyRemindersEnabled] ?: true,
+        wakeWindow = WakeWindowPreferences(
+            startHour = this[KeyWakeStartHour] ?: 5,
+            startMinute = this[KeyWakeStartMinute] ?: 0,
+            endHour = this[KeyWakeEndHour] ?: 9,
+            endMinute = this[KeyWakeEndMinute] ?: 0,
+        ),
+    )
 
     suspend fun setOnboardingCompleted(completed: Boolean) {
         dataStore.edit { preferences ->

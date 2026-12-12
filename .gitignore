@@ -1,6 +1,13 @@
-# Project-local notes (not part of product source)
+# Project-local notes / AI instructions (not part of product source)
 PRIMER_MASTER_PROMPT.md
-Phase3.5.md
+Phase*.md
+AGENTS.md
+CLAUDE.md
+.cursorrules
+.cursor/rules/
+.github/copilot-instructions.md
+*.prompt.md
+*_MASTER_PROMPT.md
 
 # Rust
 /rust-core/target/
