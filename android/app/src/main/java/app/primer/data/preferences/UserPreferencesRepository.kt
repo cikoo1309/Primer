@@ -26,6 +26,8 @@ data class ReminderPreferences(
     val remindersEnabled: Boolean = true,
     val wakeWindow: WakeWindowPreferences = WakeWindowPreferences(),
     val snoozeUntilEpochMillis: Long = 0L,
+    val soundUri: String? = null,
+    val followUpsEnabled: Boolean = false,
 )
 
 class UserPreferencesRepository(
@@ -48,6 +50,8 @@ class UserPreferencesRepository(
             endMinute = this[KeyWakeEndMinute] ?: 0,
         ),
         snoozeUntilEpochMillis = this[KeySnoozeUntilEpochMillis] ?: 0L,
+        soundUri = this[KeySoundUri],
+        followUpsEnabled = this[KeyFollowUpsEnabled] ?: false,
     )
 
     suspend fun setOnboardingCompleted(completed: Boolean) {
@@ -77,6 +81,16 @@ class UserPreferencesRepository(
         }
     }
 
+    suspend fun setSoundUri(uri: String?) {
+        dataStore.edit { preferences ->
+            if (uri == null) preferences.remove(KeySoundUri) else preferences[KeySoundUri] = uri
+        }
+    }
+
+    suspend fun setFollowUpsEnabled(enabled: Boolean) {
+        dataStore.edit { preferences -> preferences[KeyFollowUpsEnabled] = enabled }
+    }
+
     suspend fun clearAll() {
         dataStore.edit { it.clear() }
     }
@@ -89,5 +103,7 @@ class UserPreferencesRepository(
         val KeyWakeEndHour = intPreferencesKey("wake_window_end_hour")
         val KeyWakeEndMinute = intPreferencesKey("wake_window_end_minute")
         val KeySnoozeUntilEpochMillis = androidx.datastore.preferences.core.longPreferencesKey("snooze_until_epoch_millis")
+        val KeySoundUri = androidx.datastore.preferences.core.stringPreferencesKey("reminder_sound_uri")
+        val KeyFollowUpsEnabled = booleanPreferencesKey("reminder_follow_ups_enabled")
     }
 }

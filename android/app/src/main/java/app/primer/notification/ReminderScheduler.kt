@@ -14,13 +14,13 @@ import java.time.ZoneId
 object ReminderScheduler {
     private const val REQUEST_MORNING = 2001
     private const val REQUEST_SNOOZE = 2002
+    private const val REQUEST_FOLLOW_UP = 2003
 
     fun scheduleMorning(context: Context, wakeWindow: WakeWindowPreferences, enabled: Boolean) {
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val pi = pendingIntent(context, ReminderReceiver.ACTION_MORNING_REMINDER, REQUEST_MORNING)
         if (!enabled) {
-            am.cancel(pi)
-            cancelSnooze(context)
+            cancelAll(context)
             return
         }
         val now = LocalDateTime.now()
@@ -38,6 +38,12 @@ object ReminderScheduler {
         setAlarm(am, triggerAtEpochMillis, pi)
     }
 
+    fun scheduleFollowUp(context: Context, triggerAtEpochMillis: Long) {
+        val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val pi = pendingIntent(context, ReminderReceiver.ACTION_FOLLOW_UP, REQUEST_FOLLOW_UP)
+        setAlarm(am, triggerAtEpochMillis, pi)
+    }
+
     fun cancelMorning(context: Context) {
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         am.cancel(pendingIntent(context, ReminderReceiver.ACTION_MORNING_REMINDER, REQUEST_MORNING))
@@ -48,9 +54,15 @@ object ReminderScheduler {
         am.cancel(pendingIntent(context, ReminderReceiver.ACTION_SNOOZE_FIRE, REQUEST_SNOOZE))
     }
 
+    fun cancelFollowUp(context: Context) {
+        val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        am.cancel(pendingIntent(context, ReminderReceiver.ACTION_FOLLOW_UP, REQUEST_FOLLOW_UP))
+    }
+
     fun cancelAll(context: Context) {
         cancelMorning(context)
         cancelSnooze(context)
+        cancelFollowUp(context)
     }
 
     private fun setAlarm(am: AlarmManager, triggerAt: Long, pi: PendingIntent) {

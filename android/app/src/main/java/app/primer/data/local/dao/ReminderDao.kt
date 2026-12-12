@@ -20,6 +20,12 @@ interface ReminderDao {
     @Query("SELECT * FROM reminder_events WHERE localDate = :date ORDER BY scheduledAtEpochMillis ASC")
     suspend fun getForDate(date: String): List<ReminderEventEntity>
 
+    @Query("SELECT COUNT(*) FROM reminder_events WHERE localDate = :date AND triggerType = :type AND status = 'SENT'")
+    suspend fun countSentByType(date: String, type: String): Int
+
+    @Query("SELECT MAX(sentAtEpochMillis) FROM reminder_events WHERE localDate = :date AND status = 'SENT'")
+    suspend fun lastSentAt(date: String): Long?
+
     @Query("DELETE FROM reminder_events WHERE localDate < :beforeDate")
     suspend fun deleteOlderThan(beforeDate: String)
 

@@ -29,6 +29,14 @@ class SettingsViewModel(
         viewModelScope.launch { preferencesRepository.setRemindersEnabled(enabled) }
     }
 
+    fun setSoundUri(uri: String?) {
+        viewModelScope.launch { preferencesRepository.setSoundUri(uri) }
+    }
+
+    fun setFollowUpsEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setFollowUpsEnabled(enabled) }
+    }
+
     fun clearLocalData() {
         viewModelScope.launch {
             primerRepository.clearAllLocalData()

@@ -5,6 +5,9 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import android.content.Intent
+import android.media.RingtoneManager
+import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -27,6 +30,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.primer.notification.ReminderChannels
 import app.primer.notification.ReminderScheduler
 
 @Composable
@@ -89,7 +93,46 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
             OutlinedButton(onClick = { viewModel.setWakeWindow(startH, 0, (endH + 1).coerceIn(0,23), 0); if (enabled) ReminderScheduler.scheduleMorning(context, app.primer.data.preferences.WakeWindowPreferences(startH, 0, (endH + 1).coerceIn(0,23), 0), true) }) { Text("End +1h") }
         }
         Spacer(Modifier.height(8.dp))
-        OutlinedButton(onClick = { ReminderScheduler.scheduleMorning(context, app.primer.data.preferences.WakeWindowPreferences(startH, startM, endH, endM), enabled) }) { Text("Jadwalkan ulang pengingat") }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { ReminderScheduler.scheduleMorning(context, app.primer.data.preferences.WakeWindowPreferences(startH, startM, endH, endM), enabled) }) { Text("Jadwalkan ulang") }
+            OutlinedButton(onClick = {
+                val i = Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                    putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+                }
+                context.startActivity(i)
+            }) { Text("Pengaturan notifikasi") }
+        }
+        Spacer(Modifier.height(8.dp))
+        val followUps = prefs?.followUpsEnabled ?: false
+        Row {
+            Text("Follow-up terbatas (maks 2)", modifier = Modifier.weight(1f))
+            Switch(checked = followUps, onCheckedChange = { viewModel.setFollowUpsEnabled(it) })
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = {
+                ReminderChannels.ensureCreated(context)
+                val nm = androidx.core.app.NotificationManagerCompat.from(context)
+                val granted = Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+                if (!granted) { notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS); return@OutlinedButton }
+                val test = androidx.core.app.NotificationCompat.Builder(context, ReminderChannels.MORNING_ID)
+                    .setSmallIcon(android.R.drawable.ic_popup_reminder)
+                    .setContentTitle("Tes pengingat Primer")
+                    .setContentText("Ini hanya tes notifikasi.")
+                    .setPriority(androidx.core.app.NotificationCompat.PRIORITY_DEFAULT)
+                    .setAutoCancel(true)
+                    .build()
+                nm.notify(2002, test)
+            }) { Text("Tes notifikasi") }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                OutlinedButton(onClick = {
+                    val i = Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                        data = Uri.parse("package:${context.packageName}")
+                    }
+                    context.startActivity(i)
+                }) { Text("Izin alarm presisi") }
+            }
+        }
 
         Spacer(Modifier.height(24.dp))
         Text("Privacy & Data", style = MaterialTheme.typography.titleMedium)
