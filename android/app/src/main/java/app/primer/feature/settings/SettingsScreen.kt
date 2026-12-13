@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -29,6 +31,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.primer.notification.ReminderChannels
 import app.primer.notification.ReminderScheduler
@@ -48,7 +52,7 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
         }
     }
     Column(
-        modifier = Modifier.fillMaxSize().padding(20.dp),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.Top,
     ) {
         Text("Settings", style = MaterialTheme.typography.headlineMedium)
@@ -81,7 +85,7 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
         }
         Spacer(Modifier.height(8.dp))
         Text("Wake window: ${startH}:00 - ${endH}:00 (waktu lokal)", style = MaterialTheme.typography.bodyMedium)
-        Text("Window ini batas evaluasi (aturan Rust). Pengiriman OS bisa tidak presisi; Usage Access tidak dipakai.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Window ini batas evaluasi (aturan Rust). Pengiriman OS bisa tidak presisi; jadwal tetap menjadi fallback.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { viewModel.setWakeWindow((startH - 1).coerceIn(0,23), 0, endH, 0); if (enabled) ReminderScheduler.scheduleMorning(context, app.primer.data.preferences.WakeWindowPreferences((startH - 1).coerceIn(0,23), 0, endH, 0), true) }) { Text("Start -1h") }
@@ -93,7 +97,7 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
             OutlinedButton(onClick = { viewModel.setWakeWindow(startH, 0, (endH + 1).coerceIn(0,23), 0); if (enabled) ReminderScheduler.scheduleMorning(context, app.primer.data.preferences.WakeWindowPreferences(startH, 0, (endH + 1).coerceIn(0,23), 0), true) }) { Text("End +1h") }
         }
         Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { ReminderScheduler.scheduleMorning(context, app.primer.data.preferences.WakeWindowPreferences(startH, startM, endH, endM), enabled) }) { Text("Jadwalkan ulang") }
             OutlinedButton(onClick = {
                 val i = Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
@@ -101,16 +105,7 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                 }
                 context.startActivity(i)
             }) { Text("Pengaturan notifikasi") }
-            OutlinedButton(onClick = {
-                context.startActivity(Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS))
-            }) { Text("Akses penggunaan (opsional)") }
         }
-        val usageAccess = app.primer.notification.WakeDetection.hasUsageAccess(context)
-        Text(
-            if (usageAccess) "Usage Access: aktif (hanya cek sinyal interaktif; tidak membaca konten/nama aplikasi lain)." else "Usage Access: nonaktif. Smart wake detection opsional; pengingat terjadwal tetap jalan.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         Spacer(Modifier.height(8.dp))
         val followUps = prefs?.followUpsEnabled ?: false
         Row {
@@ -129,7 +124,7 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
             if (result.resultCode == android.app.Activity.RESULT_OK) {
                 val newUri = picked?.toString()
                 viewModel.setSoundUri(newUri)
-                ReminderChannels.recreateForSound(context, newUri)
+                ReminderChannels.updateForSound(context, soundUri, newUri)
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -144,17 +139,17 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                 soundLauncher.launch(intent)
             }) { Text(if (soundUri == null) "Pilih suara" else "Ganti suara") }
             if (soundUri != null) {
-                OutlinedButton(onClick = { viewModel.setSoundUri(null); ReminderChannels.recreateForSound(context, null) }) { Text("Suara default") }
+                OutlinedButton(onClick = { viewModel.setSoundUri(null); ReminderChannels.updateForSound(context, soundUri, null) }) { Text("Suara default") }
             }
         }
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = {
-                ReminderChannels.ensureCreated(context)
+                ReminderChannels.ensureCreated(context, soundUri)
                 val nm = androidx.core.app.NotificationManagerCompat.from(context)
                 val granted = Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
                 if (!granted) { notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS); return@OutlinedButton }
-                val test = androidx.core.app.NotificationCompat.Builder(context, ReminderChannels.MORNING_ID)
+                val test = androidx.core.app.NotificationCompat.Builder(context, ReminderChannels.morningChannelId(soundUri))
                     .setSmallIcon(android.R.drawable.ic_popup_reminder)
                     .setContentTitle("Tes pengingat Primer")
                     .setContentText("Ini hanya tes notifikasi.")
@@ -174,6 +169,39 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
         }
 
         Spacer(Modifier.height(24.dp))
+        Text("Smart wake detection (Phase 7)", style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(8.dp))
+        val smartWake = prefs?.smartWakeEnabled ?: false
+        Row {
+            Text("Deteksi saat layar aktif", modifier = Modifier.weight(1f))
+            Switch(checked = smartWake, onCheckedChange = { viewModel.setSmartWakeEnabled(it) })
+        }
+        Text(
+            "Saat aktif, Primer mengevaluasi pengingat ketika layar menyala atau kunci dibuka selama proses aplikasi berjalan. Hanya sinyal waktu/tipe yang dipakai; isi atau nama aplikasi lain tidak dibaca.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(8.dp))
+        var usageAccess by remember { mutableStateOf(app.primer.notification.WakeDetection.hasUsageAccess(context)) }
+        LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+            usageAccess = app.primer.notification.WakeDetection.hasUsageAccess(context)
+        }
+        Text(
+            if (usageAccess) "Usage Access: aktif - dipakai hanya untuk rekonsiliasi sinyal interaktif saat proses mulai." else "Usage Access: nonaktif (opsional). Tanpa ini, deteksi tetap jalan saat proses aktif; rekonsiliasi saat proses mulai dilewati.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(onClick = {
+            context.startActivity(Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS))
+        }) { Text(if (usageAccess) "Kelola Akses Penggunaan" else "Buka Akses Penggunaan (opsional)") }
+        Text(
+            "Pengingat terjadwal tetap berjalan independen dari smart wake detection.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        Spacer(Modifier.height(24.dp))
         Text("Privacy & Data", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(8.dp))
         if (!confirm) {
@@ -185,7 +213,5 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
             Spacer(Modifier.height(8.dp))
             OutlinedButton(onClick = { confirm = false }) { Text("Batal") }
         }
-        Spacer(Modifier.height(24.dp))
-        Text("Smart wake detection/Usage Access (Phase 7) belum diaktifkan. Pengingat terjadwal ini opsional, tanpa Usage Access, dan tidak dijamin presisi oleh OS.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

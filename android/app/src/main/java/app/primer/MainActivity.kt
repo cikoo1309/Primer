@@ -9,13 +9,13 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import app.primer.feature.onboarding.OnboardingViewModel
 import app.primer.notification.ReminderChannels
 import app.primer.notification.ReminderScheduler
+import app.primer.notification.WakeDetection
+import app.primer.notification.WakeSignal
 import app.primer.ui.PrimerApp
 import app.primer.ui.theme.PrimerTheme
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
-    private var screenOnReceiver: app.primer.notification.ScreenOnReceiver? = null
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -26,11 +26,10 @@ class MainActivity : ComponentActivity() {
             val prefs = userPreferencesRepository.reminderPreferencesOnce()
             ReminderChannels.ensureCreated(this@MainActivity, prefs.soundUri)
             ReminderScheduler.scheduleMorning(this@MainActivity, prefs.wakeWindow, prefs.remindersEnabled)
+            // Rekonsiliasi Usage Events: tangkap sinyal interaktif yang terlewat saat
+            // proses sebelumnya tidak hidup. Fallback terjadwal tetap independen.
+            WakeDetection.triggerSmartWakeEvaluation(this@MainActivity, WakeSignal.PROCESS_START)
         }
-        screenOnReceiver = app.primer.notification.ScreenOnReceiver.register(
-            this,
-            app.primer.notification.ScreenOnReceiver { app.primer.notification.triggerReminderEvaluation(this@MainActivity) },
-        )
 
         setContent {
             PrimerTheme {
@@ -45,11 +44,5 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
-    }
-
-    override fun onDestroy() {
-        screenOnReceiver?.let { runCatching { unregisterReceiver(it) } }
-        screenOnReceiver = null
-        super.onDestroy()
     }
 }

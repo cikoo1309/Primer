@@ -32,6 +32,7 @@ class ReminderActionReceiver : BroadcastReceiver() {
             ACTION_SNOOZE -> {
                 val snoozeUntil = System.currentTimeMillis() + 10 * 60 * 1000L
                 container.userPreferencesRepository.setSnoozeUntil(snoozeUntil)
+                ReminderScheduler.cancelSnooze(context)
                 ReminderScheduler.cancelFollowUp(context)
                 ReminderScheduler.scheduleSnooze(context, snoozeUntil)
                 container.database.reminderDao().insert(

@@ -37,6 +37,10 @@ class SettingsViewModel(
         viewModelScope.launch { preferencesRepository.setFollowUpsEnabled(enabled) }
     }
 
+    fun setSmartWakeEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setSmartWakeEnabled(enabled) }
+    }
+
     fun clearLocalData() {
         viewModelScope.launch {
             primerRepository.clearAllLocalData()

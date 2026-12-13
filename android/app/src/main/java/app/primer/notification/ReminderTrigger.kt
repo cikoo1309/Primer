@@ -1,14 +1,10 @@
 package app.primer.notification
 
-import android.Manifest
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
 import app.primer.MainActivity
 import app.primer.data.local.entity.ReminderEventEntity
 import app.primer.data.repository.DailyStatus
@@ -54,42 +50,58 @@ object ReminderTrigger {
         val snoozeActive = prefs.snoozeUntilEpochMillis > System.currentTimeMillis()
         val triggerKey = when {
             isFollowUp -> "followup-$todayKey-${followUpsSent + 1}"
-            isSnoozeFire -> "snooze-fire-$todayKey-${System.currentTimeMillis() / 60000}"
+            isSnoozeFire -> "snooze-fire-$todayKey-${prefs.snoozeUntilEpochMillis.takeIf { it > 0L } ?: (System.currentTimeMillis() / 60_000L)}"
             else -> initialKey
         }
         val alreadyEmitted = dao.getByKey(triggerKey)?.status == "SENT"
+        val triggerType = when {
+            isFollowUp -> "FOLLOW_UP"
+            isSnoozeFire -> "SNOOZE_FIRE"
+            else -> "INITIAL"
+        }
 
-        val profile = if (prefs.followUpsEnabled) FfiNotificationProfile.PERSISTENT else FfiNotificationProfile.GENTLE
-        val input = FfiReminderEvaluationInput(
-            enabled = prefs.remindersEnabled,
-            wakeWindowStartHour = prefs.wakeWindow.startHour.toUByte(),
-            wakeWindowStartMinute = prefs.wakeWindow.startMinute.toUByte(),
-            wakeWindowEndHour = prefs.wakeWindow.endHour.toUByte(),
-            wakeWindowEndMinute = prefs.wakeWindow.endMinute.toUByte(),
-            snoozeMinutes = 10u,
-            maxFollowUps = if (prefs.followUpsEnabled) 2u else 0u,
-            followUpIntervalMinutes = 15u,
-            profile = profile,
-            nowHour = now.hour.toUByte(),
-            nowMinute = now.minute.toUByte(),
-            routineCompleted = routineCompleted,
-            initialSentToday = initialSent,
-            followUpsSent = followUpsSent.toUByte(),
-            minutesSinceLastReminder = minutesSinceLast?.toUShort(),
-            snoozeActive = snoozeActive,
-            kind = if (isFollowUp) FfiTriggerKind.FOLLOW_UP else FfiTriggerKind.INITIAL,
-            triggerAlreadyEmitted = alreadyEmitted,
-        )
-
-        val decision = try { container.rustCoreGateway.evaluateReminder(input) } catch (_: Throwable) { return }
-        val allowed = decision == FfiReminderDecision.ALLOW_INITIAL || decision == FfiReminderDecision.ALLOW_FOLLOW_UP
+        // A snooze is an explicit user request to be reminded again later. The pure eligibility rule
+        // treats a second "initial" as already sent and would deny it, so snooze fires are handled
+        // directly. Disabled/completed/no-pending prerequisites were already checked above.
+        val allowed = if (isSnoozeFire) {
+            !alreadyEmitted
+        } else {
+            val profile = if (prefs.followUpsEnabled) FfiNotificationProfile.PERSISTENT else FfiNotificationProfile.GENTLE
+            val input = FfiReminderEvaluationInput(
+                enabled = prefs.remindersEnabled,
+                wakeWindowStartHour = prefs.wakeWindow.startHour.toUByte(),
+                wakeWindowStartMinute = prefs.wakeWindow.startMinute.toUByte(),
+                wakeWindowEndHour = prefs.wakeWindow.endHour.toUByte(),
+                wakeWindowEndMinute = prefs.wakeWindow.endMinute.toUByte(),
+                snoozeMinutes = 10u,
+                maxFollowUps = if (prefs.followUpsEnabled) 2u else 0u,
+                followUpIntervalMinutes = 15u,
+                profile = profile,
+                nowHour = now.hour.toUByte(),
+                nowMinute = now.minute.toUByte(),
+                routineCompleted = routineCompleted,
+                initialSentToday = initialSent,
+                followUpsSent = followUpsSent.toUByte(),
+                minutesSinceLastReminder = minutesSinceLast?.toUShort(),
+                snoozeActive = snoozeActive,
+                kind = if (isFollowUp) FfiTriggerKind.FOLLOW_UP else FfiTriggerKind.INITIAL,
+                triggerAlreadyEmitted = alreadyEmitted,
+            )
+            val decision = try { container.rustCoreGateway.evaluateReminder(input) } catch (_: Throwable) { return }
+            decision == FfiReminderDecision.ALLOW_INITIAL || decision == FfiReminderDecision.ALLOW_FOLLOW_UP
+        }
         if (!allowed) {
             ReminderScheduler.scheduleMorning(context, prefs.wakeWindow, prefs.remindersEnabled)
             return
         }
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
+        if (!ReminderChannels.areNotificationsAllowed(context)) {
+            // Delivery is blocked by the OS. Keep scheduling independent and persist a non-terminal
+            // status so this trigger is not replayed as "sent". No follow-up is scheduled, so a
+            // blocked delivery cannot loop.
+            dao.insert(ReminderEventEntity(
+                id = UUID.randomUUID().toString(), idempotencyKey = triggerKey, localDate = todayKey,
+                triggerType = triggerType, status = "BLOCKED", scheduledAtEpochMillis = null, sentAtEpochMillis = null,
+            ))
             ReminderScheduler.scheduleMorning(context, prefs.wakeWindow, prefs.remindersEnabled)
             return
         }
@@ -105,7 +117,11 @@ object ReminderTrigger {
             Intent(context, ReminderActionReceiver::class.java).apply { this.action = ReminderActionReceiver.ACTION_DISMISS },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
-        val channelId = if (isFollowUp) ReminderChannels.FOLLOW_UP_ID else ReminderChannels.MORNING_ID
+        val channelId = if (isFollowUp) {
+            ReminderChannels.followUpChannelId(prefs.soundUri)
+        } else {
+            ReminderChannels.morningChannelId(prefs.soundUri)
+        }
         val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(android.R.drawable.ic_popup_reminder)
             .setContentTitle(if (isFollowUp) "Masih ada langkah kecil: ${firstPending.titleSnapshot}" else "Waktunya mulai: ${firstPending.titleSnapshot}")
@@ -118,16 +134,19 @@ object ReminderTrigger {
         if (prefs.soundUri != null) builder.setSound(android.net.Uri.parse(prefs.soundUri))
         NotificationManagerCompat.from(context).notify(ReminderReceiver.NOTIFICATION_ID, builder.build())
 
+        val sentAt = System.currentTimeMillis()
         dao.insert(ReminderEventEntity(
             id = UUID.randomUUID().toString(), idempotencyKey = triggerKey, localDate = todayKey,
-            triggerType = if (isFollowUp) "FOLLOW_UP" else if (isSnoozeFire) "SNOOZE_FIRE" else "INITIAL",
-            status = "SENT", scheduledAtEpochMillis = null, sentAtEpochMillis = System.currentTimeMillis(),
+            triggerType = triggerType, status = "SENT", scheduledAtEpochMillis = null, sentAtEpochMillis = sentAt,
         ))
+        // Transition a previously BLOCKED trigger to SENT (insert is IGNORE for existing keys).
+        dao.markStatus(triggerKey, "SENT", sentAt)
         if (!isFollowUp) {
             dao.insert(ReminderEventEntity(
                 id = UUID.randomUUID().toString(), idempotencyKey = initialKey, localDate = todayKey,
-                triggerType = "INITIAL", status = "SENT", scheduledAtEpochMillis = null, sentAtEpochMillis = System.currentTimeMillis(),
+                triggerType = "INITIAL", status = "SENT", scheduledAtEpochMillis = null, sentAtEpochMillis = sentAt,
             ))
+            dao.markStatus(initialKey, "SENT", sentAt)
             if (isSnoozeFire) container.userPreferencesRepository.setSnoozeUntil(0L)
         }
         if (prefs.followUpsEnabled && (followUpsSent + (if (isFollowUp) 1 else 0)) < 2) {
