@@ -80,7 +80,9 @@ fun PrimerMainScaffold(
                 PlanScreen(viewModel = vm)
             }
             composable(Destination.Insights.route) {
-                val vm: InsightsViewModel = viewModel(factory = InsightsViewModel.factory(repository))
+                val vm: InsightsViewModel = viewModel(
+                    factory = InsightsViewModel.factory(repository, userPreferencesRepository),
+                )
                 InsightsScreen(viewModel = vm)
             }
             composable(Destination.Settings.route) {

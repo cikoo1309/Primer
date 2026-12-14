@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -30,6 +31,23 @@ data class ReminderPreferences(
     val followUpsEnabled: Boolean = false,
     val smartWakeEnabled: Boolean = false,
 )
+
+/**
+ * Optional weekly reflection answers, stored per ISO week. Empty strings mean "not answered".
+ * [realistic] is one of [UserPreferencesRepository.REALISTIC_OPTIONS] or null when unanswered.
+ */
+data class WeeklyReflection(
+    val weekKey: String,
+    val easiestToStart: String = "",
+    val adjustNextWeek: String = "",
+    val realistic: String? = null,
+) {
+    val isBlank: Boolean
+        get() = easiestToStart.isBlank() && adjustNextWeek.isBlank() && realistic == null
+}
+
+/** Allowed values for [WeeklyReflection.realistic]. */
+val REALISTIC_REFLECTION_OPTIONS: Set<String> = setOf("YES", "SOME", "NO")
 
 class UserPreferencesRepository(
     private val dataStore: DataStore<Preferences>,
@@ -96,6 +114,49 @@ class UserPreferencesRepository(
     suspend fun setSmartWakeEnabled(enabled: Boolean) {
         dataStore.edit { preferences -> preferences[KeySmartWakeEnabled] = enabled }
     }
+
+    fun observeWeeklyReflection(weekKey: String): Flow<WeeklyReflection> =
+        dataStore.data.map { it.toWeeklyReflection(weekKey) }
+
+    suspend fun saveWeeklyReflection(
+        weekKey: String,
+        easiestToStart: String,
+        adjustNextWeek: String,
+        realistic: String?,
+    ) {
+        dataStore.edit { preferences ->
+            val easiest = easiestToStart.trim()
+            val adjust = adjustNextWeek.trim()
+            val realisticValue = realistic?.takeIf { it in REALISTIC_REFLECTION_OPTIONS }
+
+            if (easiest.isEmpty()) {
+                preferences.remove(reflectionEasiestKey(weekKey))
+            } else {
+                preferences[reflectionEasiestKey(weekKey)] = easiest
+            }
+            if (adjust.isEmpty()) {
+                preferences.remove(reflectionAdjustKey(weekKey))
+            } else {
+                preferences[reflectionAdjustKey(weekKey)] = adjust
+            }
+            if (realisticValue == null) {
+                preferences.remove(reflectionRealisticKey(weekKey))
+            } else {
+                preferences[reflectionRealisticKey(weekKey)] = realisticValue
+            }
+        }
+    }
+
+    private fun Preferences.toWeeklyReflection(weekKey: String): WeeklyReflection = WeeklyReflection(
+        weekKey = weekKey,
+        easiestToStart = this[reflectionEasiestKey(weekKey)].orEmpty(),
+        adjustNextWeek = this[reflectionAdjustKey(weekKey)].orEmpty(),
+        realistic = this[reflectionRealisticKey(weekKey)]?.takeIf { it in REALISTIC_REFLECTION_OPTIONS },
+    )
+
+    private fun reflectionEasiestKey(weekKey: String) = stringPreferencesKey("reflection_${weekKey}_easiest")
+    private fun reflectionAdjustKey(weekKey: String) = stringPreferencesKey("reflection_${weekKey}_adjust")
+    private fun reflectionRealisticKey(weekKey: String) = stringPreferencesKey("reflection_${weekKey}_realistic")
 
     suspend fun clearAll() {
         dataStore.edit { it.clear() }
