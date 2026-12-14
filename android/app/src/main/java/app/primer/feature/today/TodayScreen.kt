@@ -1,5 +1,7 @@
 package app.primer.feature.today
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -82,7 +84,12 @@ fun TodayScreen(viewModel: TodayViewModel) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text("Progress", style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.height(8.dp))
-                        val progress = (state.progressPercent / 100.0).coerceIn(0.0, 1.0).toFloat()
+                        val targetProgress = (state.progressPercent / 100.0).coerceIn(0.0, 1.0).toFloat()
+                        val progress by animateFloatAsState(
+                            targetValue = targetProgress,
+                            animationSpec = tween(durationMillis = 400),
+                            label = "dailyProgress",
+                        )
                         val progressDescription = "Progres harian ${state.progressPercent.roundToInt()} persen, " +
                             "${state.completedCount} dari ${state.totalCount} aktivitas selesai"
                         LinearProgressIndicator(

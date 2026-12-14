@@ -317,7 +317,10 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
         if (!confirm) {
             Button(onClick = { confirm = true }) { Text("Hapus data lokal") }
         } else {
-            Text("Yakin hapus semua routine & aktivitas lokal?", color = MaterialTheme.colorScheme.error)
+            Text(
+                "Yakin hapus semua data lokal? Routine, aktivitas, refleksi mingguan, dan pengaturan akan dihapus, lalu aplikasi kembali ke onboarding.",
+                color = MaterialTheme.colorScheme.error,
+            )
             Spacer(Modifier.height(8.dp))
             Button(onClick = {
                 viewModel.clearLocalData()
