@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import app.primer.data.local.entity.DailyActivityEntity
+import app.primer.data.preferences.UserPreferencesRepository
+import app.primer.data.preferences.WakeWindowPreferences
 import app.primer.data.repository.DailyStatus
 import app.primer.data.repository.PrimerRepository
 import app.primer.data.repository.TodayPlan
@@ -13,11 +15,12 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.LocalTime
 
 data class TodayUiState(
     val date: LocalDate = LocalDate.now(),
@@ -26,21 +29,31 @@ data class TodayUiState(
     val completedCount: Int = 0,
     val totalCount: Int = 0,
     val nextActivityTitle: String? = null,
+    val recoveryActivityId: String? = null,
+    val recoveryActivityTitle: String? = null,
 )
 
 class TodayViewModel(
     private val repository: PrimerRepository,
     private val rustCoreGateway: RustCoreGateway,
+    private val preferencesRepository: UserPreferencesRepository,
 ) : ViewModel() {
     private var lastDeleted: DailyActivityEntity? = null
     private val currentDate = MutableStateFlow(LocalDate.now())
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val uiState: StateFlow<TodayUiState> = currentDate
-        .flatMapLatest { date -> repository.observeTodayPlan(date).map { plan -> date.toUiState(plan) } }
+        .flatMapLatest { date ->
+            combine(
+                repository.observeTodayPlan(date),
+                preferencesRepository.reminderPreferences,
+            ) { plan, preferences ->
+                date.toUiState(plan, preferences.wakeWindow)
+            }
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayUiState())
 
-    private fun LocalDate.toUiState(plan: TodayPlan): TodayUiState {
+    private fun LocalDate.toUiState(plan: TodayPlan, wakeWindow: WakeWindowPreferences): TodayUiState {
         val activities = plan.activities
         val completed = activities.count { it.status == DailyStatus.COMPLETED.name }
         // Skipped tetap aktivitas aktif (bukan completed) sesuai semantik Rust/core.
@@ -50,6 +63,9 @@ class TodayViewModel(
             total = totalActive.toUInt(),
         )
         val next = nextActionableActivity(activities)?.titleSnapshot
+        val nowMinutesOfDay = LocalTime.now().let { it.hour * 60 + it.minute }
+        val fallbackThreshold = wakeWindow.endHour * 60 + wakeWindow.endMinute
+        val recovery = recoverySuggestion(activities, nowMinutesOfDay, fallbackThreshold)
         return TodayUiState(
             date = this,
             plan = plan,
@@ -57,6 +73,8 @@ class TodayViewModel(
             completedCount = completed,
             totalCount = totalActive,
             nextActivityTitle = next,
+            recoveryActivityId = recovery?.id,
+            recoveryActivityTitle = recovery?.titleSnapshot,
         )
     }
 
@@ -109,6 +127,7 @@ class TodayViewModel(
         fun factory(
             repository: PrimerRepository,
             rustCoreGateway: RustCoreGateway,
+            preferencesRepository: UserPreferencesRepository,
         ): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
@@ -116,7 +135,7 @@ class TodayViewModel(
                     require(modelClass.isAssignableFrom(TodayViewModel::class.java)) {
                         "Unknown ViewModel class: ${modelClass.name}"
                     }
-                    return TodayViewModel(repository, rustCoreGateway) as T
+                    return TodayViewModel(repository, rustCoreGateway, preferencesRepository) as T
                 }
             }
     }

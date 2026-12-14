@@ -106,6 +106,36 @@ fun TodayScreen(viewModel: TodayViewModel) {
             }
         }
 
+        val recoveryTarget = activities.firstOrNull { it.id == state.recoveryActivityId }
+        if (recoveryTarget != null) {
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text("Satu langkah kecil", style = MaterialTheme.typography.titleMedium)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "Belum apa-apa hari ini. Kalau mau, mulai dari satu aksi ini. Tidak apa-apa kalau belum sekarang.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            recoveryTarget.titleSnapshot,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Button(onClick = { viewModel.setStatus(recoveryTarget, DailyStatus.IN_PROGRESS) }) {
+                            Text("Mulai satu langkah")
+                        }
+                    }
+                }
+            }
+        }
+
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),

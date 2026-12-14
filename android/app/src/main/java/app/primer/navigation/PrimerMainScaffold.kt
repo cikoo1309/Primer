@@ -70,7 +70,9 @@ fun PrimerMainScaffold(
             modifier = Modifier.padding(innerPadding),
         ) {
             composable(Destination.Today.route) {
-                val vm: TodayViewModel = viewModel(factory = TodayViewModel.factory(repository, rustCoreGateway))
+                val vm: TodayViewModel = viewModel(
+                    factory = TodayViewModel.factory(repository, rustCoreGateway, userPreferencesRepository),
+                )
                 TodayScreen(viewModel = vm)
             }
             composable(Destination.Plan.route) {
