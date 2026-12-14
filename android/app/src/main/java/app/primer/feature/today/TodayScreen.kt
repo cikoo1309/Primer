@@ -30,17 +30,23 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.primer.data.local.entity.DailyActivityEntity
 import app.primer.data.repository.DailyStatus
-import java.time.LocalDate
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
+import java.time.LocalTime
 
 @Composable
 fun TodayScreen(viewModel: TodayViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshDate() }
     var quickTitle by rememberSaveable { mutableStateOf("") }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -55,33 +61,46 @@ fun TodayScreen(viewModel: TodayViewModel) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Text("Today", style = MaterialTheme.typography.headlineMedium)
             Text(
-                LocalDate.now().toString(),
+                greetingForLocalTime(LocalTime.now()),
+                style = MaterialTheme.typography.headlineMedium,
+                modifier = Modifier.semantics { heading() },
+            )
+            Text(
+                state.date.toString(),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
 
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text("Progress", style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.height(8.dp))
-                    val progress = (state.progressPercent / 100.0).coerceIn(0.0, 1.0).toFloat()
-                    LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
-                    Spacer(Modifier.height(8.dp))
-                    Text("${state.progressPercent.roundToInt()}% selesai (${state.completedCount}/${state.totalCount} aktivitas)", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("Dihitung oleh Rust core.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                    if (state.nextActivityTitle != null) {
+        if (state.totalCount > 0) {
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text("Progress", style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.height(8.dp))
-                        Text("Aksi berikutnya: ${state.nextActivityTitle}", style = MaterialTheme.typography.bodyMedium)
-                    } else if (state.totalCount > 0) {
+                        val progress = (state.progressPercent / 100.0).coerceIn(0.0, 1.0).toFloat()
+                        val progressDescription = "Progres harian ${state.progressPercent.roundToInt()} persen, " +
+                            "${state.completedCount} dari ${state.totalCount} aktivitas selesai"
+                        LinearProgressIndicator(
+                            progress = { progress },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .semantics { contentDescription = progressDescription },
+                        )
                         Spacer(Modifier.height(8.dp))
-                        Text("Semua aktivitas sudah ditangani.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("${state.progressPercent.roundToInt()}% selesai (${state.completedCount}/${state.totalCount} aktivitas)", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Dihitung dari aktivitas hari ini.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (state.nextActivityTitle != null) {
+                            Spacer(Modifier.height(8.dp))
+                            Text("Aksi berikutnya: ${state.nextActivityTitle}", style = MaterialTheme.typography.bodyMedium)
+                        } else if (state.totalCount > 0) {
+                            Spacer(Modifier.height(8.dp))
+                            Text("Semua aktivitas sudah ditangani.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
             }
@@ -257,4 +276,12 @@ private fun statusLabel(status: DailyStatus): String = when (status) {
     DailyStatus.IN_PROGRESS -> "Sedang dikerjakan"
     DailyStatus.COMPLETED -> "Selesai"
     DailyStatus.SKIPPED -> "Dilewati"
+}
+
+/** Context-sensitive greeting. Uses local wall-clock time only for presentation. */
+private fun greetingForLocalTime(time: LocalTime): String = when (time.hour) {
+    in 5..10 -> "Selamat pagi"
+    in 11..14 -> "Selamat siang"
+    in 15..18 -> "Selamat sore"
+    else -> "Selamat malam"
 }

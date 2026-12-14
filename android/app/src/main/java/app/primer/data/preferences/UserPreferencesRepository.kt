@@ -23,7 +23,7 @@ data class WakeWindowPreferences(
 )
 
 data class ReminderPreferences(
-    val remindersEnabled: Boolean = true,
+    val remindersEnabled: Boolean = false,
     val wakeWindow: WakeWindowPreferences = WakeWindowPreferences(),
     val snoozeUntilEpochMillis: Long = 0L,
     val soundUri: String? = null,
@@ -43,7 +43,7 @@ class UserPreferencesRepository(
     suspend fun reminderPreferencesOnce(): ReminderPreferences = dataStore.data.first().toReminderPreferences()
 
     private fun Preferences.toReminderPreferences(): ReminderPreferences = ReminderPreferences(
-        remindersEnabled = this[KeyRemindersEnabled] ?: true,
+        remindersEnabled = this[KeyRemindersEnabled] ?: false,
         wakeWindow = WakeWindowPreferences(
             startHour = this[KeyWakeStartHour] ?: 5,
             startMinute = this[KeyWakeStartMinute] ?: 0,

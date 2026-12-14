@@ -75,4 +75,35 @@ interface IntentionDao {
 
     @Query("DELETE FROM intentions WHERE targetLocalDate = :date")
     suspend fun deleteIntentionForDate(date: String)
+
+    @Query(
+        "SELECT " +
+            "(SELECT COUNT(*) FROM daily_activities WHERE status = :completedStatus) AS completedCount, " +
+            "(SELECT COUNT(DISTINCT scheduledLocalDate) FROM daily_activities WHERE status = :completedStatus) AS daysWithCompletion",
+    )
+    fun observeAllTimeInsights(completedStatus: String): Flow<AllTimeInsightsRow>
+
+    @Query(
+        "SELECT COUNT(*) AS totalCount, " +
+            "COALESCE(SUM(CASE WHEN status = :completedStatus THEN 1 ELSE 0 END), 0) AS completedCount, " +
+            "COALESCE(SUM(CASE WHEN status = :skippedStatus THEN 1 ELSE 0 END), 0) AS skippedCount " +
+            "FROM daily_activities WHERE scheduledLocalDate BETWEEN :startDate AND :endDate",
+    )
+    fun observeRangeInsights(
+        startDate: String,
+        endDate: String,
+        completedStatus: String,
+        skippedStatus: String,
+    ): Flow<RangeInsightsRow>
 }
+
+data class AllTimeInsightsRow(
+    val completedCount: Int,
+    val daysWithCompletion: Int,
+)
+
+data class RangeInsightsRow(
+    val totalCount: Int,
+    val completedCount: Int,
+    val skippedCount: Int,
+)

@@ -26,7 +26,8 @@ private val PrimerLightColorScheme = lightColorScheme(
     onSurfaceVariant = PrimerTextSecondary,
     error = Color(0xFFB3261E),
     onError = Color.White,
-    outline = Color(0xFFC5C9C2),
+    // >= 3:1 against the light background for component boundaries (WCAG 1.4.11).
+    outline = Color(0xFF858D87),
 )
 
 private val PrimerDarkColorScheme = darkColorScheme(
@@ -48,7 +49,8 @@ private val PrimerDarkColorScheme = darkColorScheme(
     onSurfaceVariant = Color(0xFFA9B2AB),
     error = Color(0xFFF2B8B5),
     onError = Color(0xFF601410),
-    outline = Color(0xFF4A544D),
+    // >= 3:1 against dark surfaces for component boundaries (WCAG 1.4.11).
+    outline = Color(0xFF6E7A70),
 )
 
 @Composable

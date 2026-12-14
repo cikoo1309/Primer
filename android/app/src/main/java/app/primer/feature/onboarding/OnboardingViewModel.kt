@@ -32,6 +32,12 @@ class OnboardingViewModel(
         }
     }
 
+    fun setRemindersEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setRemindersEnabled(enabled)
+        }
+    }
+
     fun createStarterRoutine() {
         viewModelScope.launch {
             val routines = primerRepository.getRoutinesOnce()

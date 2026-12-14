@@ -7,15 +7,20 @@ import app.primer.data.local.entity.DailyActivityEntity
 import app.primer.data.repository.DailyStatus
 import app.primer.data.repository.PrimerRepository
 import app.primer.data.repository.TodayPlan
+import app.primer.data.repository.nextActionableActivity
 import app.primer.data.rust.RustCoreGateway
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 data class TodayUiState(
+    val date: LocalDate = LocalDate.now(),
     val plan: TodayPlan? = null,
     val progressPercent: Double = 0.0,
     val completedCount: Int = 0,
@@ -28,34 +33,42 @@ class TodayViewModel(
     private val rustCoreGateway: RustCoreGateway,
 ) : ViewModel() {
     private var lastDeleted: DailyActivityEntity? = null
-    val uiState: StateFlow<TodayUiState> = repository.observeTodayPlan(LocalDate.now())
-        .map { plan ->
-            val activities = plan.activities
-            val completed = activities.count { it.status == DailyStatus.COMPLETED.name }
-            // Skipped tetap aktivitas aktif (bukan completed) sesuai semantik Rust/core.
-            val totalActive = activities.size
-            val progress = rustCoreGateway.calculateDailyProgress(
-                completed = completed.toUInt(),
-                total = totalActive.toUInt(),
-            )
-            val next = activities.firstOrNull {
-                val s = DailyStatus.fromRaw(it.status)
-                s == DailyStatus.PENDING || s == DailyStatus.IN_PROGRESS
-            }?.titleSnapshot
-            TodayUiState(
-                plan = plan,
-                progressPercent = progress,
-                completedCount = completed,
-                totalCount = totalActive,
-                nextActivityTitle = next,
-            )
-        }
+    private val currentDate = MutableStateFlow(LocalDate.now())
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val uiState: StateFlow<TodayUiState> = currentDate
+        .flatMapLatest { date -> repository.observeTodayPlan(date).map { plan -> date.toUiState(plan) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayUiState())
+
+    private fun LocalDate.toUiState(plan: TodayPlan): TodayUiState {
+        val activities = plan.activities
+        val completed = activities.count { it.status == DailyStatus.COMPLETED.name }
+        // Skipped tetap aktivitas aktif (bukan completed) sesuai semantik Rust/core.
+        val totalActive = activities.size
+        val progress = rustCoreGateway.calculateDailyProgress(
+            completed = completed.toUInt(),
+            total = totalActive.toUInt(),
+        )
+        val next = nextActionableActivity(activities)?.titleSnapshot
+        return TodayUiState(
+            date = this,
+            plan = plan,
+            progressPercent = progress,
+            completedCount = completed,
+            totalCount = totalActive,
+            nextActivityTitle = next,
+        )
+    }
+
+    /** Re-evaluates the local date after returning to the app so a rollover past midnight is picked up. */
+    fun refreshDate() {
+        currentDate.value = LocalDate.now()
+    }
 
     fun addQuickActivity(title: String) {
         val trimmed = title.trim()
         if (trimmed.isEmpty()) return
-        viewModelScope.launch { repository.addActivityForDate(LocalDate.now(), trimmed) }
+        viewModelScope.launch { repository.addActivityForDate(currentDate.value, trimmed) }
     }
 
     fun setStatus(activity: DailyActivityEntity, status: DailyStatus) {

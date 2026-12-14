@@ -43,6 +43,23 @@ interface RoutineDao {
     @Update
     suspend fun updateSteps(steps: List<RoutineStepEntity>)
 
+    @Query("UPDATE routine_steps SET position = position + 1000000 WHERE routineId = :routineId")
+    suspend fun shiftPositions(routineId: String)
+
+    @Query("UPDATE routine_steps SET position = :position WHERE id = :stepId")
+    suspend fun setPosition(stepId: String, position: Int)
+
+    /**
+     * Reindexes a routine's steps in two phases. A single-phase rewrite can transiently violate
+     * the unique (routineId, position) index because each row update is checked immediately, so
+     * all positions are first moved out of range and then assigned their final value.
+     */
+    @Transaction
+    suspend fun reindexSteps(routineId: String, orderedIds: List<String>) {
+        shiftPositions(routineId)
+        orderedIds.forEachIndexed { index, id -> setPosition(id, index) }
+    }
+
     @Query("DELETE FROM routine_steps WHERE id = :stepId")
     suspend fun deleteStep(stepId: String)
 

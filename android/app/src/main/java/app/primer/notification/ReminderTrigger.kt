@@ -8,6 +8,7 @@ import androidx.core.app.NotificationManagerCompat
 import app.primer.MainActivity
 import app.primer.data.local.entity.ReminderEventEntity
 import app.primer.data.repository.DailyStatus
+import app.primer.data.repository.nextActionableActivity
 import app.primer.di.AppContainer
 import uniffi.rust_core.FfiNotificationProfile
 import uniffi.rust_core.FfiReminderDecision
@@ -28,9 +29,7 @@ object ReminderTrigger {
         val routineCompleted = activities.isNotEmpty() && activities.all {
             val s = DailyStatus.fromRaw(it.status); s == DailyStatus.COMPLETED || s == DailyStatus.SKIPPED
         }
-        val firstPending = activities.firstOrNull {
-            val s = DailyStatus.fromRaw(it.status); s == DailyStatus.PENDING || s == DailyStatus.IN_PROGRESS
-        }
+        val firstPending = nextActionableActivity(activities)
 
         if (!prefs.remindersEnabled || routineCompleted || firstPending == null) {
             ReminderScheduler.cancelAll(context)

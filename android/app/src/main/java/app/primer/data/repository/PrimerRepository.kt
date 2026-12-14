@@ -1,6 +1,8 @@
 package app.primer.data.repository
 
+import app.primer.data.local.dao.AllTimeInsightsRow
 import app.primer.data.local.dao.IntentionDao
+import app.primer.data.local.dao.RangeInsightsRow
 import app.primer.data.local.dao.RoutineDao
 import app.primer.data.local.entity.DailyActivityEntity
 import app.primer.data.local.entity.IntentionEntity
@@ -50,6 +52,17 @@ class PrimerRepository(
             TodayPlan(intention = intention, activities = activities)
         }
     }
+
+    fun observeAllTimeInsights(): Flow<AllTimeInsightsRow> =
+        intentionDao.observeAllTimeInsights(DailyStatus.COMPLETED.name)
+
+    fun observeRangeInsights(startDate: LocalDate, endDate: LocalDate): Flow<RangeInsightsRow> =
+        intentionDao.observeRangeInsights(
+            startDate = startDate.toString(),
+            endDate = endDate.toString(),
+            completedStatus = DailyStatus.COMPLETED.name,
+            skippedStatus = DailyStatus.SKIPPED.name,
+        )
 
     suspend fun getPlanOnce(date: LocalDate): TodayPlan {
         val key = date.toString()
@@ -120,14 +133,11 @@ class PrimerRepository(
     suspend fun deleteStep(step: RoutineStepEntity) {
         val routineId = step.routineId
         routineDao.deleteStep(step.id)
-        val remaining = routineDao.getSteps(routineId)
+        val remaining = routineDao.getSteps(routineId).sortedBy { it.position }
         if (remaining.isEmpty()) return
-        val reindexed = remaining.sortedBy { it.position }.mapIndexed { index, item ->
-            item.copy(position = index)
-        }
-        routineDao.updateSteps(reindexed)
+        routineDao.reindexSteps(routineId, remaining.map { it.id })
         if (step.isFirstAction) {
-            routineDao.setFirstAction(routineId, reindexed.first().id)
+            routineDao.setFirstAction(routineId, remaining.first().id)
         }
     }
 
@@ -165,7 +175,7 @@ class PrimerRepository(
         if (index < 0 || target !in steps.indices) return
         val moved = steps.removeAt(index)
         steps.add(target, moved)
-        routineDao.updateSteps(steps.mapIndexed { i, item -> item.copy(position = i) })
+        routineDao.reindexSteps(routineId, steps.map { it.id })
     }
 
     suspend fun saveIntentionForDateFromRoutine(targetDate: LocalDate, routineId: String, note: String) {

@@ -19,6 +19,7 @@ import app.primer.data.preferences.UserPreferencesRepository
 import app.primer.data.repository.PrimerRepository
 import app.primer.data.rust.RustCoreGateway
 import app.primer.feature.insights.InsightsScreen
+import app.primer.feature.insights.InsightsViewModel
 import app.primer.feature.plan.PlanScreen
 import app.primer.feature.plan.PlanViewModel
 import app.primer.feature.settings.SettingsScreen
@@ -76,7 +77,10 @@ fun PrimerMainScaffold(
                 val vm: PlanViewModel = viewModel(factory = PlanViewModel.factory(repository))
                 PlanScreen(viewModel = vm)
             }
-            composable(Destination.Insights.route) { InsightsScreen() }
+            composable(Destination.Insights.route) {
+                val vm: InsightsViewModel = viewModel(factory = InsightsViewModel.factory(repository))
+                InsightsScreen(viewModel = vm)
+            }
             composable(Destination.Settings.route) {
                 val vm: SettingsViewModel = viewModel(
                     factory = SettingsViewModel.factory(

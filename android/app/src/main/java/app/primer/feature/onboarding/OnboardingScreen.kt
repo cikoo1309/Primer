@@ -1,5 +1,12 @@
 package app.primer.feature.onboarding
 
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,21 +26,46 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+
+private fun hasNotificationPermission(context: Context): Boolean =
+    Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+        PackageManager.PERMISSION_GRANTED
 
 @Composable
 fun OnboardingScreen(
+    remindersEnabled: Boolean,
     onSaveWakeWindow: (Int, Int, Int, Int) -> Unit,
     onCreateStarterRoutine: () -> Unit,
+    onEnableReminders: () -> Unit,
     onFinish: () -> Unit,
 ) {
     var stepIndex by rememberSaveable { mutableIntStateOf(0) }
     var startHour by rememberSaveable { mutableIntStateOf(5) }
     var endHour by rememberSaveable { mutableIntStateOf(9) }
     var starterCreated by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+    var notificationsAllowed by remember { mutableStateOf(hasNotificationPermission(context)) }
+    var permissionDenied by remember { mutableStateOf(false) }
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        notificationsAllowed = granted
+        permissionDenied = !granted
+        if (granted) onEnableReminders()
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        notificationsAllowed = hasNotificationPermission(context)
+    }
 
     val titles = listOf(
         "Welcome to Primer",
@@ -45,7 +77,7 @@ fun OnboardingScreen(
         "Primer membantu menghubungkan niat yang kamu pilih dengan aksi kecil yang realistis. Tanpa akun, data tetap di perangkat.",
         "Wake window adalah rentang waktu lokal saat Primer boleh mengingatkan aksi pertamamu. Ini bukan deteksi bangun tidur yang pasti, hanya sinyal bantu + jadwal fallback.",
         "Kamu bisa mulai dari routine pagi sederhana. Bisa diubah atau dilewati.",
-        "Pengingat terjadwal tetap bisa jalan tanpa Usage Access. Izin notifikasi/Usage Access (opsional) akan dijelaskan sebelum diminta saat fitur reminder Phase 6/7 diaktifkan.",
+        "Pengingat terjadwal bekerja tanpa Usage Access. Aktifkan pengingat sekarang (butuh izin notifikasi), lalu secara opsional beri Usage Access untuk sinyal tambahan saat layar aktif.",
     )
     val isLastStep = stepIndex == titles.lastIndex
 
@@ -89,6 +121,39 @@ fun OnboardingScreen(
                     } else {
                         Button(onClick = { onCreateStarterRoutine(); starterCreated = true }) { Text("Buat routine pagi contoh") }
                     }
+                }
+                3 -> {
+                    Text(
+                        when {
+                            remindersEnabled -> "Pengingat: aktif"
+                            permissionDenied -> "Izin notifikasi ditolak. Pengingat tetap nonaktif; kamu bisa mengaktifkannya di Settings."
+                            !notificationsAllowed -> "Pengingat: nonaktif. Izin notifikasi diperlukan agar pengingat bisa muncul."
+                            else -> "Pengingat: nonaktif."
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                        color = if (remindersEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Button(
+                        onClick = {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notificationsAllowed) {
+                                notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                onEnableReminders()
+                            }
+                        },
+                        enabled = !remindersEnabled,
+                    ) { Text(if (remindersEnabled) "Pengingat aktif" else "Aktifkan pengingat (disarankan)") }
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedButton(onClick = {
+                        context.startActivity(Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                    }) { Text("Buka Akses Penggunaan (opsional)") }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Usage Access hanya dipakai untuk mengevaluasi sinyal layar aktif; tanpa itu jadwal fallback tetap bekerja.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
 
