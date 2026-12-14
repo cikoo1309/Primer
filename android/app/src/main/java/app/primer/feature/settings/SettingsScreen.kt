@@ -33,6 +33,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -105,12 +107,20 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.Top,
     ) {
-        Text("Settings", style = MaterialTheme.typography.headlineMedium)
+        Text(
+            "Settings",
+            style = MaterialTheme.typography.headlineMedium,
+            modifier = Modifier.semantics { heading() },
+        )
         Spacer(Modifier.height(8.dp))
         Text("Data Primer disimpan lokal di perangkat ini. Belum ada akun/sinkronisasi cloud.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
         Spacer(Modifier.height(20.dp))
-        Text("Reminder", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "Reminder",
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.semantics { heading() },
+        )
         Spacer(Modifier.height(8.dp))
         val enabled = prefs?.remindersEnabled == true
         val ww = prefs?.wakeWindow
@@ -254,7 +264,11 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
         }
 
         Spacer(Modifier.height(24.dp))
-        Text("Smart wake detection", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "Smart wake detection",
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.semantics { heading() },
+        )
         Spacer(Modifier.height(8.dp))
         val smartWake = prefs?.smartWakeEnabled == true
         Row(
@@ -294,7 +308,11 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
         )
 
         Spacer(Modifier.height(24.dp))
-        Text("Privacy & Data", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "Privacy & Data",
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.semantics { heading() },
+        )
         Spacer(Modifier.height(8.dp))
         if (!confirm) {
             Button(onClick = { confirm = true }) { Text("Hapus data lokal") }
