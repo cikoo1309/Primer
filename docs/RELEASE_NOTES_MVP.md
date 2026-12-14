@@ -68,8 +68,14 @@ not a public store listing.
 - Kotlin/JVM unit tests cover daily status parsing, time input validation, next-action selection,
   reminder channel ids, smart wake policy, and insights summary math.
 - Android build and unit tests pass for the debug variant.
-- Remaining validation (not yet completed): physical-device background/battery behavior,
-  accessibility pass with TalkBack and large font scaling, and vendor-specific reminder delivery.
+- Emulator (API 37) manual checks completed: notification permission granted/denied, blocked
+  notification warning, reminder delivery while backgrounded in Doze (`deviceidle force-idle`),
+  reboot rescheduling via `BootReceiver`, Usage Access granted/denied states, local data reset, and
+  system font scaling up to 200%.
+- Accessibility: heading semantics and content descriptions were added for screen reader
+  navigation. A full TalkBack walkthrough is still pending.
+- Remaining validation (not yet completed): physical-device background/battery behavior, TalkBack
+  walkthrough on hardware, and vendor-specific reminder delivery.
 - Insights numbers reflect stored data; they are illustrative for internal testing only.
 
 ## Out of scope for this MVP
