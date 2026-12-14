@@ -3,6 +3,8 @@ package app.primer.feature.plan
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -34,6 +36,7 @@ import app.primer.data.local.entity.RoutineEntity
 import app.primer.data.local.entity.RoutineStepEntity
 import java.time.LocalDate
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PlanScreen(viewModel: PlanViewModel) {
     val routines by viewModel.routines.collectAsStateWithLifecycle()
@@ -245,7 +248,10 @@ fun PlanScreen(viewModel: PlanViewModel) {
                     singleLine = true,
                 )
                 Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     OutlinedButton(
                         onClick = {
                             val trimmed = tomorrowActivityTitle.trim()
