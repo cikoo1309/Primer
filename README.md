@@ -8,6 +8,20 @@
 
 ---
 
+## 📥 Install Langsung (Tanpa Build) — **Paling Cepat**
+
+[![GitHub Release](https://img.shields.io/github/v/release/cikoo1309/Primer?label=Latest%20Release)](https://github.com/cikoo1309/Primer/releases/latest)
+[![Download APK](https://img.shields.io/github/downloads/cikoo1309/Primer/total?label=APK%20Downloads)](https://github.com/cikoo1309/Primer/releases/latest)
+
+1. Buka **[Releases terbaru](https://github.com/cikoo1309/Primer/releases/latest)**
+2. Unduh **`Primer-v0.1.0-debug.apk`** (atau file APK terbaru di release)
+3. Di Android: **Settings → Security → Install unknown apps** → izinkan browser/file manager Anda
+4. Buka file APK → **Install**
+
+> ⚠️ **Debug APK** — tidak ditandatangani (unsigned), hanya untuk testing. Untuk distribusi produksi, gunakan *signed release build* (`./gradlew assembleRelease` + signing config).
+
+---
+
 ## 🎯 Tujuan Aplikasi
 
 Primer membantu pengguna membangun dan mempertahankan rutinitas harian yang sehat dengan pendekatan:
